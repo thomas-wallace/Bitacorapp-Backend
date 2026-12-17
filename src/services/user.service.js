@@ -99,6 +99,27 @@ class UserService {
     return await userRepository.saveUser(user);
   }
 
+  // Aceptacion de los terminos vigentes por un usuario ya registrado.
+  // version es la que vio el usuario: si no coincide con la vigente, el
+  // cliente quedo desactualizado y tiene que recargar antes de aceptar.
+  async acceptTerms(userId, { acceptTerms, version } = {}) {
+    if (acceptTerms !== true) {
+      throw badRequest("Tenés que aceptar los Términos y la Política de privacidad");
+    }
+    if (version !== TERMS_VERSION) {
+      throw conflict("Los términos se actualizaron. Recargá la página para ver la versión vigente.");
+    }
+    const user = await userRepository.getUserById(userId);
+    if (!user) throw notFound("Usuario no encontrado");
+
+    if (user.termsVersion !== TERMS_VERSION) {
+      user.termsAcceptedAt = new Date();
+      user.termsVersion = TERMS_VERSION;
+      await userRepository.saveUser(user);
+    }
+    return user;
+  }
+
   async changePassword(userId, { currentPassword, newPassword, newPassword2 } = {}) {
     const user = await userRepository.getUserById(userId);
     if (!user) throw notFound("Usuario no encontrado");

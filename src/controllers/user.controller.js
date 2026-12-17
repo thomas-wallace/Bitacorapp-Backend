@@ -1,4 +1,5 @@
 import userService from "../services/user.service.js";
+import { TERMS_VERSION } from "../config/legal.js";
 import accountService from "../services/account.service.js";
 import { generateToken } from "../utils/jwt.utils.js";
 import { setAuthCookie, clearAuthCookie } from "../utils/cookie.utils.js";
@@ -21,6 +22,8 @@ const toSessionUser = (user) => ({
   birth: user.birth,
   role: user.role,
   fact: user.fact,
+  // true si nunca acepto los terminos o si acepto una version anterior a la vigente
+  termsPending: user.termsVersion !== TERMS_VERSION,
 });
 
 // Deja la sesion iniciada: cookie httpOnly para la web y token en el body para la app movil
@@ -103,6 +106,11 @@ class UserController {
     const user = await userService.updateProfile(req.user._id, req.body?.profileData);
     // El token incluye userName/email: se renueva para que no quede desactualizado
     return startSession(res, user, 200);
+  }
+
+  async acceptTerms(req, res) {
+    const user = await userService.acceptTerms(req.user._id, req.body);
+    return res.status(200).json({ status: "Success", data: toSessionUser(user) });
   }
 
   async changePassword(req, res) {

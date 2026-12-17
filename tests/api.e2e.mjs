@@ -3,6 +3,8 @@
 //   MONGO_URI=mongodb://localhost:27017/bitacorapp_e2e npm run dev
 //   npm run test:e2e            (o: node tests/api.e2e.mjs http://localhost:8080)
 // Crea usuarios fijos (fase2_1..3): borrar la base de prueba antes de repetir.
+import { TERMS_VERSION } from "../src/config/legal.js";
+
 const BASE = process.argv[2] || "http://localhost:8080";
 let pass = 0;
 let fail = 0;
@@ -185,6 +187,15 @@ expectStatus("confirmacion distinta -> 400", await req("PUT", "/api/sessions/pas
 expectStatus("cambio de password -> 200", await req("PUT", "/api/sessions/password", { token: A.token, body: { currentPassword: "secreto1", newPassword: "nuevo123", newPassword2: "nuevo123" } }), 200);
 expectStatus("login con password nueva -> 200", await req("POST", "/api/sessions/login", { body: { userName: "fase2_1b", password: "nuevo123" } }), 200);
 expectStatus("login con password vieja -> 401", await req("POST", "/api/sessions/login", { body: { userName: "fase2_1b", password: "secreto1" } }), 401);
+
+console.log("\n-- Aceptación de términos");
+const curTerms = await req("GET", "/api/sessions/current", { token: B.token });
+check("usuario registrado con aceptación -> termsPending false", curTerms.json?.data?.termsPending === false, JSON.stringify(curTerms.json?.data));
+expectStatus("aceptar sin acceptTerms -> 400", await req("POST", "/api/sessions/terms", { token: B.token, body: { version: TERMS_VERSION } }), 400);
+expectStatus("aceptar versión vieja -> 409", await req("POST", "/api/sessions/terms", { token: B.token, body: { acceptTerms: true, version: "2000-01-01" } }), 409);
+expectStatus("aceptar sin sesión -> 401", await req("POST", "/api/sessions/terms", { body: { acceptTerms: true, version: TERMS_VERSION } }), 401);
+const okTerms = await req("POST", "/api/sessions/terms", { token: B.token, body: { acceptTerms: true, version: TERMS_VERSION } });
+check("aceptar versión vigente -> 200 y termsPending false", okTerms.status === 200 && okTerms.json?.data?.termsPending === false, JSON.stringify(okTerms.json));
 
 console.log("\n-- Eliminar cuenta");
 const D = await register(4);

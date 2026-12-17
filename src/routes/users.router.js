@@ -18,6 +18,7 @@ router.get("/current", authMiddleWare, asyncHandler(userController.getCurrent));
 
 // Perfil y cuenta del usuario logueado
 router.put("/profile", authMiddleWare, asyncHandler(userController.updateProfile));
+router.post("/terms", authMiddleWare, asyncHandler(userController.acceptTerms));
 router.put(
   "/password",
   authMiddleWare,
