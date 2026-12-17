@@ -7,6 +7,22 @@ class BoatController {
     return res.status(201).json({ status: "Success", data: newBoat });
   }
 
+  async updateBoat(req, res) {
+    const boat = await boatService.updateBoat(
+      req.params.boatId,
+      req.body.boatData,
+      req.user._id
+    );
+    return res.status(200).json({ status: "Success", data: boat });
+  }
+
+  async deleteBoat(req, res) {
+    await boatService.deleteBoat(req.params.boatId, req.user._id);
+    return res
+      .status(200)
+      .json({ status: "Success", message: "Barco eliminado correctamente" });
+  }
+
   async getBoatsByUser(req, res) {
     const boatList = await boatService.getBoatsByUser(
       req.params.userId,

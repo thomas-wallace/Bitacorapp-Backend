@@ -30,6 +30,10 @@ class VoyageDao {
       .populate(POPULATE_FIELDS);
   }
 
+  async countByBoat(boatId) {
+    return await VoyageModel.countDocuments({ boatId });
+  }
+
   async populate(voyage) {
     return await voyage.populate(POPULATE_FIELDS);
   }

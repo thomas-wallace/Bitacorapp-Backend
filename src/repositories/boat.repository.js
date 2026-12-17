@@ -12,6 +12,14 @@ class BoatRepository {
   async getBoatsByUser(userId) {
     return await boatDao.findByUserId(userId);
   }
+
+  async save(boat) {
+    return await boatDao.save(boat);
+  }
+
+  async delete(id) {
+    return await boatDao.delete(id);
+  }
 }
 
 export default new BoatRepository();

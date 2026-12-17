@@ -71,7 +71,8 @@ const boatRes = await req("POST", "/api/boats/create", {
 expectStatus("A crea barco -> 201", boatRes, 201);
 const boat = boatRes.json.data;
 check("createdBy sale del token (no del body)", boat.createdBy === A.id, boat.createdBy);
-check("A y B autorizados", boat.authorizedUsers.includes(A.id) && boat.authorizedUsers.includes(B.id));
+const authIds = boat.authorizedUsers.map((u) => u._id);
+check("A y B autorizados (con userName)", authIds.includes(A.id) && authIds.includes(B.id) && boat.authorizedUsers.every((u) => u.userName));
 check("campo vacio no se guarda", boat.brand === undefined);
 expectStatus("barco sin nombre -> 400", await req("POST", "/api/boats/create", { token: A.token, body: { boatData: { boatType: "Sailboat" } } }), 400);
 expectStatus("barco con autorizado inexistente -> 400", await req("POST", "/api/boats/create", { token: A.token, body: { boatData: { boatName: "X", boatType: "Sailboat", authorizedUsers: ["64b000000000000000000000"] } } }), 400);
@@ -123,6 +124,27 @@ check("millas actualizadas y createdBy intacto", upd.json?.data?.miles === 30 &&
 expectStatus("A edita llegada antes de la salida guardada -> 400", await req("PUT", `/api/voyages/${voyage._id}`, { token: A.token, body: { updatedData: { arrival: "2026-10-01T00:00:00.000Z" } } }), 400);
 expectStatus("A elimina -> 200", await req("DELETE", `/api/voyages/del/${voyage._id}`, { token: A.token }), 200);
 expectStatus("detalle tras eliminar -> 404", await req("GET", `/api/voyages/detail/${voyage._id}`, { token: A.token }), 404);
+
+console.log("\n-- Editar / eliminar barcos");
+const owned = await req("POST", "/api/boats/create", { token: A.token, body: { boatData: { boatName: "Albatros", boatType: "Motorboat", owners: [C.id], brand: "Beneteau", fact: "nota" } } });
+expectStatus("A crea barco con C propietario -> 201", owned, 201);
+const ob = owned.json.data;
+check("comentario (fact) guardado", ob.fact === "nota");
+expectStatus("B (no propietario) edita -> 403", await req("PUT", `/api/boats/${ob._id}`, { token: B.token, body: { boatData: { boatName: "Hack" } } }), 403);
+const ed = await req("PUT", `/api/boats/${ob._id}`, { token: C.token, body: { boatData: { boatName: "Albatros II", brand: "", authorizedUsers: [B.id] } } });
+expectStatus("C (propietario) edita -> 200", ed, 200);
+check("nombre cambiado, marca borrada, creador sigue autorizado",
+  ed.json?.data?.boatName === "Albatros II" && ed.json?.data?.brand === undefined &&
+  ed.json?.data?.authorizedUsers.some((u) => u._id === A.id) && ed.json?.data?.authorizedUsers.some((u) => u._id === B.id),
+  JSON.stringify(ed.json?.data));
+expectStatus("editar con nombre vacio -> 400", await req("PUT", `/api/boats/${ob._id}`, { token: A.token, body: { boatData: { boatName: " " } } }), 400);
+expectStatus("C (propietario, no creador) elimina -> 403", await req("DELETE", `/api/boats/${ob._id}`, { token: C.token }), 403);
+const withVoyage = await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, boatId: ob._id } } });
+expectStatus("navegada en el barco nuevo -> 201", withVoyage, 201);
+expectStatus("eliminar barco con navegadas -> 409", await req("DELETE", `/api/boats/${ob._id}`, { token: A.token }), 409);
+await req("DELETE", `/api/voyages/del/${withVoyage.json.data._id}`, { token: A.token });
+expectStatus("A elimina barco sin navegadas -> 200", await req("DELETE", `/api/boats/${ob._id}`, { token: A.token }), 200);
+expectStatus("editar barco inexistente -> 404", await req("PUT", `/api/boats/${ob._id}`, { token: A.token, body: { boatData: { boatName: "X" } } }), 404);
 
 console.log("\n-- Errores y login");
 const bad = await req("POST", "/api/sessions/login", { raw: "{malformado" });

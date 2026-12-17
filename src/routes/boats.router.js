@@ -7,5 +7,7 @@ const router = Router();
 
 router.get("/:userId", asyncHandler(boatController.getBoatsByUser));
 router.post("/create", asyncHandler(boatController.createBoat));
+router.put("/:boatId", asyncHandler(boatController.updateBoat));
+router.delete("/:boatId", asyncHandler(boatController.deleteBoat));
 
 export default router;

@@ -18,6 +18,10 @@ class VoyageRepository {
     return await voyageDao.findByUserId(userId);
   }
 
+  async countByBoat(boatId) {
+    return await voyageDao.countByBoat(boatId);
+  }
+
   async save(voyage) {
     await voyage.save();
     return await voyageDao.populate(voyage);

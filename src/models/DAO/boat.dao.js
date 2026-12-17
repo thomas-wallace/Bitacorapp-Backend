@@ -1,9 +1,15 @@
 import BoatModel from "../boats.model.js";
 
+const POPULATE_USERS = [
+  { path: "owners", select: "userName" },
+  { path: "authorizedUsers", select: "userName" },
+];
+
 class BoatDao {
   async createBoat(boatData) {
     const boat = new BoatModel(boatData);
-    return await boat.save();
+    await boat.save();
+    return await boat.populate(POPULATE_USERS);
   }
 
   async findById(id) {
@@ -18,7 +24,18 @@ class BoatDao {
         { owners: userId },
         { authorizedUsers: userId },
       ],
-    }).sort({ boatName: 1 });
+    })
+      .sort({ boatName: 1 })
+      .populate(POPULATE_USERS);
+  }
+
+  async save(boat) {
+    await boat.save();
+    return await boat.populate(POPULATE_USERS);
+  }
+
+  async delete(id) {
+    return await BoatModel.findByIdAndDelete(id);
   }
 }
 
