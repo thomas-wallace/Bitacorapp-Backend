@@ -48,6 +48,13 @@ const userSchema = new mongoose.Schema({
     maxlength: 600,
     trim: true,
   },
+  // Aceptacion de Terminos y Politica de privacidad (cuando y que version)
+  termsAcceptedAt: {
+    type: Date,
+  },
+  termsVersion: {
+    type: String,
+  },
 });
 
 const UserModel = mongoose.model("users", userSchema);

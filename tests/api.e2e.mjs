@@ -42,6 +42,7 @@ const register = async (n) => {
       birth: "1990-01-01",
       password: "secreto1",
       password2: "secreto1",
+      acceptTerms: true,
     },
   });
   return { token: r.json.token, id: r.json.data._id, cookie: r.headers.get("set-cookie").split(";")[0] };
@@ -151,7 +152,13 @@ const bad = await req("POST", "/api/sessions/login", { raw: "{malformado" });
 check("JSON malformado -> 400 sin stack", bad.status === 400 && bad.json?.message === "JSON inválido", JSON.stringify(bad.json));
 expectStatus("login sin password -> 400", await req("POST", "/api/sessions/login", { body: { userName: "fase2_1" } }), 400);
 expectStatus("login con objeto (inyeccion) -> 400", await req("POST", "/api/sessions/login", { body: { userName: { $ne: "" }, password: "x" } }), 400);
-expectStatus("telefono duplicado -> 409", await req("POST", "/api/sessions/register", { body: { first_name: "a", last_name: "b", userName: "otro", email: "otro@t.com", phone: "099000001", birth: "1990-01-01", password: "secreto1", password2: "secreto1" } }), 409);
+expectStatus("telefono duplicado -> 409", await req("POST", "/api/sessions/register", { body: { first_name: "a", last_name: "b", userName: "otro", email: "otro@t.com", phone: "099000001", birth: "1990-01-01", password: "secreto1", password2: "secreto1", acceptTerms: true } }), 409);
+const newUser = { first_name: "a", last_name: "b", userName: "nuevo_x", email: "nuevo_x@t.com", phone: "099111222", birth: "1990-01-01", password: "secreto1", password2: "secreto1" };
+expectStatus("registro sin aceptar terminos -> 400", await req("POST", "/api/sessions/register", { body: newUser }), 400);
+expectStatus("registro con acceptTerms no booleano -> 400", await req("POST", "/api/sessions/register", { body: { ...newUser, acceptTerms: "true" } }), 400);
+const young = new Date();
+young.setFullYear(young.getFullYear() - 10);
+expectStatus("registro menor de la edad minima -> 400", await req("POST", "/api/sessions/register", { body: { ...newUser, birth: young.toISOString().slice(0, 10), acceptTerms: true } }), 400);
 expectStatus("perfil con id invalido -> 404", await req("GET", "/api/sessions/search/basura", { token: A.token }), 404);
 
 let last;

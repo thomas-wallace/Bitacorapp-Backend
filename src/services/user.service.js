@@ -1,6 +1,7 @@
 import userRepository from "../repositories/user.repository.js";
 import { createHash, isValidPassword } from "../utils/password.utils.js";
 import { HttpError, badRequest, notFound } from "../utils/errors.js";
+import { TERMS_VERSION } from "../config/legal.js";
 import {
   cleanName,
   cleanUserName,
@@ -30,6 +31,9 @@ class UserService {
   }
 
   async registerUser(input) {
+    if (input.acceptTerms !== true) {
+      throw badRequest("Tenés que aceptar los Términos y la Política de privacidad");
+    }
     const userData = {
       first_name: cleanName(input.first_name, "nombre"),
       last_name: cleanName(input.last_name, "apellido"),
@@ -45,6 +49,8 @@ class UserService {
     await this.checkUnique(userData);
 
     userData.password = createHash(input.password);
+    userData.termsAcceptedAt = new Date();
+    userData.termsVersion = TERMS_VERSION;
     return await userRepository.createUser(userData);
   }
 

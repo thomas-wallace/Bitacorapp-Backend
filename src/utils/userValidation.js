@@ -1,4 +1,5 @@
 import { badRequest } from "./errors.js";
+import { MIN_AGE } from "../config/legal.js";
 
 // Reglas compartidas por el registro y la edicion de perfil.
 // Cada funcion devuelve el valor normalizado o lanza un 400 con un mensaje claro.
@@ -51,6 +52,11 @@ export const parseBirth = (value) => {
   }
   if (birth > new Date() || birth.getFullYear() < 1900) {
     throw badRequest("Fecha de nacimiento inválida");
+  }
+  const minBirth = new Date();
+  minBirth.setFullYear(minBirth.getFullYear() - MIN_AGE);
+  if (birth > minBirth) {
+    throw badRequest(`Tenés que tener al menos ${MIN_AGE} años para usar BitacorApp`);
   }
   return birth;
 };
