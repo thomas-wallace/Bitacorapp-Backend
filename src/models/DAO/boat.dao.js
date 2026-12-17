@@ -34,6 +34,17 @@ class BoatDao {
     return await boat.populate(POPULATE_USERS);
   }
 
+  async findByCreator(userId) {
+    return await BoatModel.find({ createdBy: userId });
+  }
+
+  async removeUserFromAll(userId) {
+    return await BoatModel.updateMany(
+      { $or: [{ owners: userId }, { authorizedUsers: userId }] },
+      { $pull: { owners: userId, authorizedUsers: userId } }
+    );
+  }
+
   async delete(id) {
     return await BoatModel.findByIdAndDelete(id);
   }

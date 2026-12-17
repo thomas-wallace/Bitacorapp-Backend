@@ -26,6 +26,17 @@ export const loginLimiter = rateLimit({
   message: limitMessage,
 });
 
+// Operaciones que verifican la contraseña (cambiarla, borrar la cuenta):
+// limite por usuario logueado (va despues de authMiddleWare)
+export const sensitiveLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.user?._id}`,
+  message: limitMessage,
+});
+
 // Creacion de cuentas: limite generoso por IP para frenar registros automatizados
 export const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,

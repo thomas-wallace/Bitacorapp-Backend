@@ -30,6 +30,26 @@ class VoyageDao {
       .populate(POPULATE_FIELDS);
   }
 
+  async deleteByCreator(userId) {
+    return await VoyageModel.deleteMany({ createdBy: userId });
+  }
+
+  // Saca al usuario de la tripulacion de navegadas ajenas y, si era skipper,
+  // el skipper pasa a ser quien registro la navegada
+  async removeParticipant(userId) {
+    await VoyageModel.updateMany(
+      { crewMembers: userId },
+      { $pull: { crewMembers: userId } }
+    );
+    await VoyageModel.updateMany({ skipper: userId }, [
+      { $set: { skipper: "$createdBy" } },
+    ]);
+  }
+
+  async findLatestByBoat(boatId) {
+    return await VoyageModel.findOne({ boatId }).sort({ departure: -1 });
+  }
+
   async countByBoat(boatId) {
     return await VoyageModel.countDocuments({ boatId });
   }

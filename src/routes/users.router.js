@@ -4,21 +4,35 @@ import { authMiddleWare } from "../middlewares/auth.middleware.js";
 import {
   loginLimiter,
   registerLimiter,
+  sensitiveLimiter,
 } from "../middlewares/rateLimit.middleware.js";
+import { asyncHandler } from "../utils/errors.js";
 
 const router = Router();
-
 const userController = new UserController();
 
-router.post("/register", registerLimiter, userController.register);
+router.post("/register", registerLimiter, asyncHandler(userController.register));
+router.post("/login", loginLimiter, asyncHandler(userController.logIn));
 
-router.post("/login", loginLimiter, userController.logIn);
+router.get("/current", authMiddleWare, asyncHandler(userController.getCurrent));
 
-router.get("/current", authMiddleWare, userController.getCurrent);
+// Perfil y cuenta del usuario logueado
+router.put("/profile", authMiddleWare, asyncHandler(userController.updateProfile));
+router.put(
+  "/password",
+  authMiddleWare,
+  sensitiveLimiter,
+  asyncHandler(userController.changePassword)
+);
+router.delete(
+  "/account",
+  authMiddleWare,
+  sensitiveLimiter,
+  asyncHandler(userController.deleteAccount)
+);
 
-router.get("/search", authMiddleWare, userController.searchUsers);
-
-router.get("/search/:userId", authMiddleWare, userController.searchUserById);
+router.get("/search", authMiddleWare, asyncHandler(userController.searchUsers));
+router.get("/search/:userId", authMiddleWare, asyncHandler(userController.searchUserById));
 
 // Logout no exige token valido: si la sesion expiro igual hay que poder borrar la cookie
 router.post("/logout", userController.logOut);

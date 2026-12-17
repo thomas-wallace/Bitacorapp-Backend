@@ -29,7 +29,13 @@ class UserRepository {
     return await userDao.searchUsersByUserName({ userName });
   }
 
- 
+  async saveUser(user) {
+    return await userDao.saveDocument(user);
+  }
+
+  async deleteUser(id) {
+    return await userDao.deleteById(id);
+  }
 }
 
 export default new UserRepository();

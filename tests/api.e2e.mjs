@@ -151,7 +151,7 @@ const bad = await req("POST", "/api/sessions/login", { raw: "{malformado" });
 check("JSON malformado -> 400 sin stack", bad.status === 400 && bad.json?.message === "JSON inválido", JSON.stringify(bad.json));
 expectStatus("login sin password -> 400", await req("POST", "/api/sessions/login", { body: { userName: "fase2_1" } }), 400);
 expectStatus("login con objeto (inyeccion) -> 400", await req("POST", "/api/sessions/login", { body: { userName: { $ne: "" }, password: "x" } }), 400);
-expectStatus("telefono duplicado -> 400", await req("POST", "/api/sessions/register", { body: { first_name: "a", last_name: "b", userName: "otro", email: "otro@t.com", phone: "099000001", birth: "1990-01-01", password: "secreto1", password2: "secreto1" } }), 400);
+expectStatus("telefono duplicado -> 409", await req("POST", "/api/sessions/register", { body: { first_name: "a", last_name: "b", userName: "otro", email: "otro@t.com", phone: "099000001", birth: "1990-01-01", password: "secreto1", password2: "secreto1" } }), 409);
 expectStatus("perfil con id invalido -> 404", await req("GET", "/api/sessions/search/basura", { token: A.token }), 404);
 
 let last;
@@ -160,6 +160,46 @@ for (let i = 0; i < 11; i++) {
 }
 expectStatus("11 intentos fallidos a la misma cuenta -> 429", last, 429);
 expectStatus("otra cuenta no queda bloqueada", await req("POST", "/api/sessions/login", { body: { userName: "fase2_2", password: "secreto1" } }), 200);
+
+console.log("\n-- Perfil y contraseña");
+const prof = await req("PUT", "/api/sessions/profile", { token: A.token, body: { profileData: { first_name: "  maría   JOSÉ ", userName: "Fase2_1b", fact: "Timonel" } } });
+expectStatus("A edita su perfil -> 200", prof, 200);
+check("nombre normalizado y token renovado", prof.json?.data?.first_name === "María José" && prof.json?.data?.userName === "fase2_1b" && prof.json?.token, JSON.stringify(prof.json?.data));
+A.token = prof.json.token;
+const cur = await req("GET", "/api/sessions/current", { token: A.token });
+check("/current refleja el perfil nuevo", cur.json?.data?.fact === "Timonel" && cur.json?.data?.phone === "099000001");
+expectStatus("usuario ya usado por otro -> 409", await req("PUT", "/api/sessions/profile", { token: A.token, body: { profileData: { userName: "fase2_2" } } }), 409);
+expectStatus("email invalido -> 400", await req("PUT", "/api/sessions/profile", { token: A.token, body: { profileData: { email: "no-es-email" } } }), 400);
+expectStatus("nacimiento en el futuro -> 400", await req("PUT", "/api/sessions/profile", { token: A.token, body: { profileData: { birth: "2999-01-01" } } }), 400);
+expectStatus("usuario con espacios -> 400", await req("PUT", "/api/sessions/profile", { token: A.token, body: { profileData: { userName: "con espacio" } } }), 400);
+expectStatus("perfil sin sesion -> 401", await req("PUT", "/api/sessions/profile", { body: { profileData: { fact: "x" } } }), 401);
+expectStatus("password actual incorrecta -> 400", await req("PUT", "/api/sessions/password", { token: A.token, body: { currentPassword: "mal", newPassword: "nuevo123", newPassword2: "nuevo123" } }), 400);
+expectStatus("confirmacion distinta -> 400", await req("PUT", "/api/sessions/password", { token: A.token, body: { currentPassword: "secreto1", newPassword: "nuevo123", newPassword2: "otro123" } }), 400);
+expectStatus("cambio de password -> 200", await req("PUT", "/api/sessions/password", { token: A.token, body: { currentPassword: "secreto1", newPassword: "nuevo123", newPassword2: "nuevo123" } }), 200);
+expectStatus("login con password nueva -> 200", await req("POST", "/api/sessions/login", { body: { userName: "fase2_1b", password: "nuevo123" } }), 200);
+expectStatus("login con password vieja -> 401", await req("POST", "/api/sessions/login", { body: { userName: "fase2_1b", password: "secreto1" } }), 401);
+
+console.log("\n-- Eliminar cuenta");
+const D = await register(4);
+const bx = (await req("POST", "/api/boats/create", { token: D.token, body: { boatData: { boatName: "Delfin", boatType: "Sailboat", owners: [B.id] } } })).json.data;
+const by = (await req("POST", "/api/boats/create", { token: D.token, body: { boatData: { boatName: "Solitario", boatType: "Sailboat" } } })).json.data;
+const v1 = (await req("POST", "/api/voyages/create", { token: D.token, body: { newVoyageData: { ...base, boatId: bx._id, crewMembers: [D.id, B.id] } } })).json.data;
+const bz = (await req("POST", "/api/boats/create", { token: A.token, body: { boatData: { boatName: "Zeta", boatType: "Sailboat", authorizedUsers: [D.id] } } })).json.data;
+const v2 = (await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, boatId: bz._id, crewMembers: [A.id, D.id], skipperId: D.id } } })).json.data;
+check("escenario creado", bx && by && v1 && bz && v2 && v2.skipper._id === D.id);
+expectStatus("borrar cuenta con password incorrecta -> 400", await req("DELETE", "/api/sessions/account", { token: D.token, body: { password: "mal" } }), 400);
+expectStatus("borrar cuenta -> 200", await req("DELETE", "/api/sessions/account", { token: D.token, body: { password: "secreto1" } }), 200);
+expectStatus("token del usuario borrado -> 401 en /current", await req("GET", "/api/sessions/current", { token: D.token }), 401);
+expectStatus("sus navegadas se borraron", await req("GET", `/api/voyages/detail/${v1._id}`, { token: B.token }), 404);
+const bBoats2 = (await req("GET", `/api/boats/${B.id}`, { token: B.token })).json.data;
+const delfin = bBoats2.find((b) => b._id === bx._id);
+check("barco con otro propietario pasa a ese propietario", delfin && delfin.createdBy === B.id, JSON.stringify(delfin));
+expectStatus("barco sin nadie mas se elimina", await req("PUT", `/api/boats/${by._id}`, { token: A.token, body: { boatData: { boatName: "X" } } }), 404);
+const v2After = (await req("GET", `/api/voyages/detail/${v2._id}`, { token: A.token })).json.data;
+check("sale de la tripulacion ajena y el skipper pasa al creador", v2After.crewMembers.every((m) => m._id !== D.id) && v2After.skipper._id === A.id, JSON.stringify(v2After));
+const zeta = (await req("GET", `/api/boats/${A.id}`, { token: A.token })).json.data.find((b) => b._id === bz._id);
+check("sale de autorizados de barcos ajenos", zeta.authorizedUsers.every((u) => u._id !== D.id));
+expectStatus("ya no puede loguearse", await req("POST", "/api/sessions/login", { body: { userName: "fase2_4", password: "secreto1" } }), 404);
 
 console.log(`\n${pass} OK, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

@@ -9,6 +9,14 @@ class UserDao {
     return await UserModel.findOne(query);
   }
 
+  async saveDocument(user) {
+    return await user.save();
+  }
+
+  async deleteById(id) {
+    return await UserModel.findByIdAndDelete(id);
+  }
+
   async save(userData) {
     const user = new UserModel(userData);
     return await user.save();
