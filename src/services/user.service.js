@@ -15,6 +15,11 @@ class UserService {
     const existeEmail = await userRepository.getUserByEmail(userData.email);
     if (existeEmail) throw new Error("El Email ya se encuentra registrado");
 
+    // c- Telefono
+    const existeTelefono = await userRepository.getUserByPhone(userData.phone);
+    if (existeTelefono)
+      throw new Error("El teléfono ya se encuentra registrado");
+
     // 2) Creamos el usuario
     userData.password = createHash(userData.password);
 

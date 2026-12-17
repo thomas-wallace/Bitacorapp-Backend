@@ -1,0 +1,143 @@
+// Pruebas end-to-end de la API (auth, permisos, validaciones).
+// Requiere el backend corriendo contra una base VACIA de prueba, por ejemplo:
+//   MONGO_URI=mongodb://localhost:27017/bitacorapp_e2e npm run dev
+//   npm run test:e2e            (o: node tests/api.e2e.mjs http://localhost:8080)
+// Crea usuarios fijos (fase2_1..3): borrar la base de prueba antes de repetir.
+const BASE = process.argv[2] || "http://localhost:8080";
+let pass = 0;
+let fail = 0;
+
+const req = async (method, path, { token, cookie, body, raw } = {}) => {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (cookie) headers.Cookie = cookie;
+  const res = await fetch(BASE + path, {
+    method,
+    headers,
+    body: raw ?? (body ? JSON.stringify(body) : undefined),
+  });
+  let json = null;
+  try {
+    json = await res.json();
+  } catch {}
+  return { status: res.status, json, headers: res.headers };
+};
+
+const check = (name, cond, extra = "") => {
+  if (cond) pass++;
+  else fail++;
+  console.log(`${cond ? "OK  " : "FAIL"} ${name}${cond ? "" : "  -> " + extra}`);
+};
+const expectStatus = (name, r, status) =>
+  check(name, r.status === status, `${r.status} ${JSON.stringify(r.json)}`);
+
+const register = async (n) => {
+  const r = await req("POST", "/api/sessions/register", {
+    body: {
+      first_name: `user${n}`,
+      last_name: "test",
+      userName: `fase2_${n}`,
+      email: `fase2_${n}@test.com`,
+      phone: `09900000${n}`,
+      birth: "1990-01-01",
+      password: "secreto1",
+      password2: "secreto1",
+    },
+  });
+  return { token: r.json.token, id: r.json.data._id, cookie: r.headers.get("set-cookie").split(";")[0] };
+};
+
+const A = await register(1);
+const B = await register(2);
+const C = await register(3);
+const dep = "2026-11-01T10:00:00.000Z";
+const arr = "2026-11-01T15:00:00.000Z";
+
+console.log("\n-- Rutas protegidas / eliminadas");
+expectStatus("voyages sin sesion -> 401", await req("GET", `/api/voyages/${A.id}`), 401);
+expectStatus("boats sin sesion -> 401", await req("GET", `/api/boats/${A.id}`), 401);
+expectStatus("crear navegada sin sesion -> 401", await req("POST", "/api/voyages/create", { body: { user: { _id: A.id }, newVoyageData: {} } }), 401);
+expectStatus("GET /api/voyages/ (todas) eliminada -> 404", await req("GET", "/api/voyages/", { token: A.token }), 404);
+expectStatus("/reg eliminada -> 404", await req("GET", "/reg"), 404);
+const root = await req("GET", "/");
+check("helmet activo (x-content-type-options)", root.headers.get("x-content-type-options") === "nosniff");
+check("sin x-powered-by", !root.headers.get("x-powered-by"));
+
+console.log("\n-- Barcos");
+const boatRes = await req("POST", "/api/boats/create", {
+  token: A.token,
+  body: { user: { _id: C.id }, boatData: { boatName: "Gaviota", boatType: "Velero", owners: [], authorizedUsers: [B.id], brand: "" } },
+});
+expectStatus("A crea barco -> 201", boatRes, 201);
+const boat = boatRes.json.data;
+check("createdBy sale del token (no del body)", boat.createdBy === A.id, boat.createdBy);
+check("A y B autorizados", boat.authorizedUsers.includes(A.id) && boat.authorizedUsers.includes(B.id));
+check("campo vacio no se guarda", boat.brand === undefined);
+expectStatus("barco sin nombre -> 400", await req("POST", "/api/boats/create", { token: A.token, body: { boatData: { boatType: "Sailboat" } } }), 400);
+expectStatus("barco con autorizado inexistente -> 400", await req("POST", "/api/boats/create", { token: A.token, body: { boatData: { boatName: "X", boatType: "Sailboat", authorizedUsers: ["64b000000000000000000000"] } } }), 400);
+expectStatus("tipo de barco invalido -> 400", await req("POST", "/api/boats/create", { token: A.token, body: { boatData: { boatName: "X", boatType: "Submarino" } } }), 400);
+const bBoats = await req("GET", `/api/boats/${B.id}`, { token: B.token });
+check("B (autorizado) ve el barco", bBoats.json.data.some((b) => b._id === boat._id));
+const cBoats = await req("GET", `/api/boats/${C.id}`, { token: C.token });
+check("C no ve el barco", cBoats.json.data.length === 0);
+expectStatus("A no puede listar barcos de B -> 403", await req("GET", `/api/boats/${B.id}`, { token: A.token }), 403);
+
+console.log("\n-- Crear navegadas");
+const base = { boatId: boat._id, mode: "Paseo", departure: dep, arrival: arr, miles: 12 };
+expectStatus("C en barco ajeno -> 403", await req("POST", "/api/voyages/create", { token: C.token, body: { newVoyageData: base } }), 403);
+expectStatus("faltan campos -> 400", await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { boatId: boat._id } } }), 400);
+expectStatus("llegada antes de salida -> 400", await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, arrival: "2026-11-01T09:00:00.000Z" } } }), 400);
+expectStatus("modo invalido -> 400", await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, mode: "Pirata" } } }), 400);
+expectStatus("tripulante inexistente -> 400", await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, crewMembers: ["64b000000000000000000000"] } } }), 400);
+expectStatus("tripulante con id basura -> 400", await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, crewMembers: ["basura"] } } }), 400);
+expectStatus("millas negativas -> 400", await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, miles: -1 } } }), 400);
+expectStatus("boatId inyeccion de objeto -> 400", await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, boatId: { $ne: null } } } }), 400);
+
+const created = await req("POST", "/api/voyages/create", {
+  token: A.token,
+  body: { user: { _id: C.id }, newVoyageData: { ...base, crewMembers: [A.id, B.id, B.id], guestCrew: ["Juan", " Juan ", ""] } },
+});
+expectStatus("A crea navegada valida -> 201", created, 201);
+const voyage = created.json.data;
+check("createdBy = A aunque el body diga C", voyage.createdBy._id === A.id, JSON.stringify(voyage.createdBy));
+check("tripulacion sin duplicados", voyage.crewMembers.length === 2);
+check("invitados limpiados", JSON.stringify(voyage.guestCrew) === '["Juan"]', JSON.stringify(voyage.guestCrew));
+check("modo guardado en ingles", voyage.mode === "recreational");
+
+console.log("\n-- Leer navegadas");
+expectStatus("B (tripulante) ve el detalle -> 200", await req("GET", `/api/voyages/detail/${voyage._id}`, { token: B.token }), 200);
+expectStatus("C (ajeno) no ve el detalle -> 403", await req("GET", `/api/voyages/detail/${voyage._id}`, { token: C.token }), 403);
+expectStatus("id invalido -> 404", await req("GET", "/api/voyages/detail/123", { token: A.token }), 404);
+const bList = await req("GET", `/api/voyages/${B.id}`, { token: B.token });
+check("B ve la navegada en su lista", bList.json.data.some((v) => v._id === voyage._id));
+expectStatus("B no puede listar las de A -> 403", await req("GET", `/api/voyages/${A.id}`, { token: B.token }), 403);
+const cookieList = await req("GET", `/api/voyages/${A.id}`, { cookie: A.cookie });
+expectStatus("A con cookie (web) lista sus navegadas -> 200", cookieList, 200);
+
+console.log("\n-- Editar / eliminar");
+expectStatus("B (no creador) edita -> 403", await req("PUT", `/api/voyages/${voyage._id}`, { token: B.token, body: { updatedData: { miles: 99 } } }), 403);
+expectStatus("B (no creador) elimina -> 403", await req("DELETE", `/api/voyages/del/${voyage._id}`, { token: B.token }), 403);
+const upd = await req("PUT", `/api/voyages/${voyage._id}`, { token: A.token, body: { updatedData: { mode: "recreational", miles: 30, createdBy: C.id } } });
+expectStatus("A edita con modo ya guardado (ingles) -> 200", upd, 200);
+check("millas actualizadas y createdBy intacto", upd.json?.data?.miles === 30 && upd.json?.data?.createdBy?._id === A.id);
+expectStatus("A edita llegada antes de la salida guardada -> 400", await req("PUT", `/api/voyages/${voyage._id}`, { token: A.token, body: { updatedData: { arrival: "2026-10-01T00:00:00.000Z" } } }), 400);
+expectStatus("A elimina -> 200", await req("DELETE", `/api/voyages/del/${voyage._id}`, { token: A.token }), 200);
+expectStatus("detalle tras eliminar -> 404", await req("GET", `/api/voyages/detail/${voyage._id}`, { token: A.token }), 404);
+
+console.log("\n-- Errores y login");
+const bad = await req("POST", "/api/sessions/login", { raw: "{malformado" });
+check("JSON malformado -> 400 sin stack", bad.status === 400 && bad.json?.message === "JSON inválido", JSON.stringify(bad.json));
+expectStatus("login sin password -> 400", await req("POST", "/api/sessions/login", { body: { userName: "fase2_1" } }), 400);
+expectStatus("login con objeto (inyeccion) -> 400", await req("POST", "/api/sessions/login", { body: { userName: { $ne: "" }, password: "x" } }), 400);
+expectStatus("telefono duplicado -> 400", await req("POST", "/api/sessions/register", { body: { first_name: "a", last_name: "b", userName: "otro", email: "otro@t.com", phone: "099000001", birth: "1990-01-01", password: "secreto1", password2: "secreto1" } }), 400);
+expectStatus("perfil con id invalido -> 404", await req("GET", "/api/sessions/search/basura", { token: A.token }), 404);
+
+let last;
+for (let i = 0; i < 11; i++) {
+  last = await req("POST", "/api/sessions/login", { body: { userName: "fase2_3", password: "mal" } });
+}
+expectStatus("11 intentos fallidos a la misma cuenta -> 429", last, 429);
+expectStatus("otra cuenta no queda bloqueada", await req("POST", "/api/sessions/login", { body: { userName: "fase2_2", password: "secreto1" } }), 200);
+
+console.log(`\n${pass} OK, ${fail} FAIL`);
+process.exit(fail ? 1 : 0);

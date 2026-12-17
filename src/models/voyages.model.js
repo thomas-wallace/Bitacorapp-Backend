@@ -93,7 +93,9 @@ const voyageSchema = new mongoose.Schema(
 );
 
 // Índice compuesto para mejorar rendimiento de búsquedas
-voyageSchema.index({ boat: 1, departure: -1 });
+voyageSchema.index({ boatId: 1, departure: -1 });
+voyageSchema.index({ createdBy: 1 });
+voyageSchema.index({ crewMembers: 1 });
 
 const VoyageModel = mongoose.model("voyages", voyageSchema);
 

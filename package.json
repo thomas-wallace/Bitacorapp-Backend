@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node src/app.js --mode prod",
-    "dev": "node --watch src/app.js --mode dev"
+    "dev": "node --watch src/app.js --mode dev",
+    "test:e2e": "node tests/api.e2e.mjs"
   },
   "keywords": [],
   "author": "",
@@ -18,11 +19,9 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.0",
-    "express-handlebars": "^8.0.1",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongodb": "^6.9.0",
-    "mongoose": "^8.7.0",
-    "passport-jwt": "^4.0.1",
-    "socket.io": "^4.8.0"
+    "mongoose": "^8.7.0"
   }
 }

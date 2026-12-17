@@ -4,4 +4,3 @@
 # Variables de entorno
 .env.dev
 .env.prod
-.env.example

@@ -6,15 +6,19 @@ class BoatDao {
     return await boat.save();
   }
 
+  async findById(id) {
+    return await BoatModel.findById(id);
+  }
+
+  // Barcos donde el usuario es creador, propietario o esta autorizado
   async findByUserId(userId) {
-    try {
-      const query = { $or: [{ owner: userId }, { authorizedUsers: userId }] };
-      const boats = await BoatModel.find(query);
-      return boats;
-    } catch (error) {
-      console.error("Error en DAO al buscar viajes por ID de usuario:", error);
-      throw error;
-    }
+    return await BoatModel.find({
+      $or: [
+        { createdBy: userId },
+        { owners: userId },
+        { authorizedUsers: userId },
+      ],
+    }).sort({ boatName: 1 });
   }
 }
 

@@ -1,0 +1,36 @@
+import { rateLimit } from "express-rate-limit";
+
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
+
+const limitMessage = {
+  status: "error",
+  message: "Demasiados intentos. Probá de nuevo en unos minutos.",
+};
+
+// Contra fuerza bruta: intentos de login por cuenta (usuario, email o telefono).
+// Se limita por cuenta y no por IP porque detras del proxy de Vercel
+// muchos usuarios pueden compartir IP.
+export const loginLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const { userName, email, phone } = req.body || {};
+    const account = [userName, email, phone]
+      .map((value) => (typeof value === "string" ? value.trim().toLowerCase() : ""))
+      .find(Boolean);
+    return `login:${account || "sin-cuenta"}`;
+  },
+  message: limitMessage,
+});
+
+// Creacion de cuentas: limite generoso por IP para frenar registros automatizados
+export const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: limitMessage,
+});

@@ -1,41 +1,45 @@
 // Dependencias
 import express from "express";
 import cors from "cors";
-import { engine } from "express-handlebars";
+import helmet from "helmet";
 import cookieParser from "cookie-parser";
 // Database
 import "./database.js";
 import usersRouter from "./routes/users.router.js";
 import voyagesRouter from "./routes/voyages.router.js";
-import viewsRouter from "./routes/views.router.js";
 import boatsRouter from "./routes/boats.router.js";
+import { authMiddleWare } from "./middlewares/auth.middleware.js";
+import { errorHandler, routeNotFound } from "./middlewares/error.middleware.js";
 // Config
 import configObject from "./config/config.js";
-const { PORT, FRONT_URLS } = configObject;
+const { PORT, FRONT_URLS, IS_PROD } = configObject;
 
 const app = express();
 
 // Railway/Vercel ponen un proxy delante: necesario para cookies "secure" e IPs reales
 app.set("trust proxy", 1);
+app.disable("x-powered-by");
 
 /*////////////////////
 
 MIDDLEWARE
 
 ////////////////////*/
-//Middleware: aca le digo al servidor que voy a usar formato json
-app.use(express.json());
-//esto le dice a la app que va a recibir datos complejos
-app.use(express.urlencoded({ extended: true }));
+// Headers de seguridad
+app.use(helmet());
+// JSON con limite de tamaño
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 // usar las cookies
 app.use(cookieParser());
-// CORS (Cross-Origin Resource Sharing) es un mecanismo de seguridad
-// La web llega por proxy (mismo dominio), asi que CORS solo aplica a origenes listados en FRONT_URL
+// CORS: la web llega por proxy (mismo dominio), asi que solo aplica a origenes listados en FRONT_URL.
+// "*" solo se acepta en desarrollo.
+const allowAnyOrigin = !IS_PROD && FRONT_URLS.includes("*");
 app.use(
   cors({
     origin: (origin, callback) => {
       // Sin Origin (app movil, curl, proxy server-side) o en la lista: se permite
-      if (!origin || FRONT_URLS.includes("*") || FRONT_URLS.includes(origin)) {
+      if (!origin || allowAnyOrigin || FRONT_URLS.includes(origin)) {
         return callback(null, true);
       }
       return callback(null, false);
@@ -44,32 +48,25 @@ app.use(
   })
 );
 
-/*////////////////////
-
-CONFIGURACION EXPRESS-HANDLEBARS
-
-//////////////////////
-*/
-app.engine("handlebars", engine());
-app.set("view engine", "handlebars");
-app.set("views", "./src/views");
-
 /*//////////////////////////
 
 Rutas
 
 //////////////////////////*/
 app.get("/", (req, res) => {
-  res.send("Hola desde Bitacorapp");
+  res.json({ status: "ok", service: "bitacorapp-api" });
 });
 
 app.use("/api/sessions", usersRouter);
-app.use("/api/voyages", voyagesRouter);
-app.use("/api/boats", boatsRouter);
-app.use("/", viewsRouter);
+// Todo lo de navegadas y barcos requiere sesion
+app.use("/api/voyages", authMiddleWare, voyagesRouter);
+app.use("/api/boats", authMiddleWare, boatsRouter);
+
+app.use(routeNotFound);
+app.use(errorHandler);
 
 /*//////////////////////////
-  
+
 Servidor
 
 //////////////////////////*/

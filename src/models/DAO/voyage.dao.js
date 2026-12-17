@@ -1,72 +1,41 @@
 import VoyageModel from "../voyages.model.js";
 
+const POPULATE_FIELDS = [
+  { path: "skipper", select: "userName" },
+  { path: "createdBy", select: "userName" },
+  { path: "crewMembers", select: "userName" },
+  { path: "boatId", select: "boatName boatType" },
+];
+
 class VoyageDao {
   async create(voyageData) {
-    try {
-      const voyage = new VoyageModel(voyageData);
-      return await voyage.save();
-    } catch (error) {
-      console.error("Error en DAO al crear viaje:", error);
-      throw error;
-    }
+    const voyage = new VoyageModel(voyageData);
+    return await voyage.save();
   }
 
   async findById(id) {
-    try {
-      return await VoyageModel.findById(id);
-    } catch (error) {
-      console.error("Error en DAO al buscar viaje por ID:", error);
-      throw error;
-    }
+    return await VoyageModel.findById(id);
   }
 
+  async findByIdPopulated(id) {
+    return await VoyageModel.findById(id).populate(POPULATE_FIELDS);
+  }
+
+  // Navegadas donde el usuario es creador, skipper o tripulante
   async findByUserId(userId) {
-    try {
-      // Buscar viajes donde el usuario es skipper o está en la crew
-      const voyages = await VoyageModel.find({
-        $or: [{ skipper: userId }, { crewMembers: userId }],
-      }).sort({ createdAt: -1 });
-
-      return voyages;
-    } catch (error) {
-      console.error("Error en DAO al buscar viajes por ID de usuario:", error);
-      throw error;
-    }
+    return await VoyageModel.find({
+      $or: [{ createdBy: userId }, { skipper: userId }, { crewMembers: userId }],
+    })
+      .sort({ departure: -1 })
+      .populate(POPULATE_FIELDS);
   }
 
-  async findAll() {
-    try {
-      return await VoyageModel.find();
-    } catch (error) {
-      console.error("Error en DAO al buscar todos los viajes:", error);
-      throw error;
-    }
+  async populate(voyage) {
+    return await voyage.populate(POPULATE_FIELDS);
   }
 
-  async update(id, updateData) {
-    try {
-      console.log("updateData ", updateData);
-      console.log("id ", id);
-
-      return await VoyageModel.findByIdAndUpdate(id, updateData, {
-        new: true, // Devuelve el documento actualizado
-        runValidators: true, // Ejecuta validaciones del esquema
-        context: "query",
-      });
-    } catch (error) {
-      console.error("Error en DAO al actualizar viaje: ", error);
-      throw error;
-    }
-  }
-
-  // Método para eliminar un viaje
   async delete(id) {
-    try {
-      return await VoyageModel.findByIdAndDelete(id);
-    } catch (error) {
-      console.error("Error en DAO al eliminar viaje:", error);
-      throw error;
-    }
+    return await VoyageModel.findByIdAndDelete(id);
   }
 }
 

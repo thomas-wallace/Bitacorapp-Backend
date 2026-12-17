@@ -1,15 +1,16 @@
 import userService from "../services/user.service.js";
 import { generateToken } from "../utils/jwt.utils.js";
 import { setAuthCookie, clearAuthCookie } from "../utils/cookie.utils.js";
+import { isValidId } from "../utils/errors.js";
 
 const normalize = (word) => {
-  if (!word) return "";
+  if (typeof word !== "string") return "";
   const lower = word.trim().toLowerCase();
   return lower;
 };
 const firstLetterUpper = (word) => {
-  if (!word) return "";
   const normalized = normalize(word);
+  if (!normalized) return "";
   const result = normalized[0].toUpperCase() + normalized.slice(1);
   return result;
 };
@@ -62,7 +63,7 @@ class UserController {
         message: "La contraseña debe tener al menos 6 caracteres",
       });
     }
-    if (password !== password2) {
+    if (typeof password !== "string" || password !== password2) {
       return res
         .status(400)
         .json({ status: "error", message: "Las contraseñas no coinciden" });
@@ -74,7 +75,7 @@ class UserController {
         last_name: firstLetterUpper(last_name),
         userName: normalize(userName),
         email: normalize(email),
-        phone: String(phone).trim(),
+        phone: normalize(String(phone)),
         birth,
         password,
         fact: fact || "",
@@ -96,11 +97,17 @@ class UserController {
   async logIn(req, res) {
     const { userName, email, phone, password } = req.body;
 
+    if (typeof password !== "string" || !password) {
+      return res
+        .status(400)
+        .json({ status: "error", message: "Faltan las credenciales" });
+    }
+
     try {
       const user = await userService.logInUser(
         normalize(userName),
         normalize(email),
-        phone?.trim() || "",
+        normalize(phone),
         password
       );
 
@@ -189,6 +196,11 @@ class UserController {
   async searchUserById(req, res) {
     try {
       const { userId } = req.params;
+      if (!isValidId(userId)) {
+        return res
+          .status(404)
+          .json({ status: "error", message: "Usuario no encontrado" });
+      }
 
       const user = await userService.getPublicUserById(userId);
       if (!user) {
