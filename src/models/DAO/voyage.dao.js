@@ -30,20 +30,45 @@ class VoyageDao {
       .populate(POPULATE_FIELDS);
   }
 
-  async deleteByCreator(userId) {
-    return await VoyageModel.deleteMany({ createdBy: userId });
+  // Navegadas que registro el usuario: las compartidas con otros usuarios
+  // registrados pasan al skipper o al primer tripulante; las que no tienen a
+  // nadie mas (o solo invitados sin cuenta) se eliminan.
+  async transferOrDeleteCreated(userId) {
+    const uid = String(userId);
+    const voyages = await VoyageModel.find(
+      { createdBy: userId },
+      { skipper: 1, crewMembers: 1 }
+    ).lean();
+
+    const ops = voyages.map((voyage) => {
+      const others = [voyage.skipper, ...(voyage.crewMembers || [])].filter(
+        (id) => id && String(id) !== uid
+      );
+      if (others.length === 0) {
+        return { deleteOne: { filter: { _id: voyage._id } } };
+      }
+      return {
+        updateOne: {
+          filter: { _id: voyage._id },
+          update: { $set: { createdBy: others[0] } },
+        },
+      };
+    });
+
+    if (ops.length > 0) await VoyageModel.bulkWrite(ops, { ordered: true });
+    const deleted = ops.filter((op) => op.deleteOne).length;
+    return { kept: ops.length - deleted, deleted };
   }
 
-  // Saca al usuario de la tripulacion de navegadas ajenas y, si era skipper,
-  // el skipper pasa a ser quien registro la navegada
+  // Saca al usuario de la tripulacion de las navegadas que quedan. Si era el
+  // skipper, el campo queda vacio ("cuenta eliminada"): no se le atribuyen
+  // esas millas como skipper a otra persona.
   async removeParticipant(userId) {
     await VoyageModel.updateMany(
       { crewMembers: userId },
       { $pull: { crewMembers: userId } }
     );
-    await VoyageModel.updateMany({ skipper: userId }, [
-      { $set: { skipper: "$createdBy" } },
-    ]);
+    await VoyageModel.updateMany({ skipper: userId }, { $unset: { skipper: "" } });
   }
 
   async findLatestByBoat(boatId) {

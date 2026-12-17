@@ -12,10 +12,11 @@ class AccountService {
     await userService.verifyPassword(userId, password);
     const uid = idOf(userId);
 
-    // 1) Navegadas que registro el usuario
-    await voyageDao.deleteByCreator(uid);
+    // 1) Navegadas que registro: las compartidas se conservan para el resto
+    //    de la tripulacion (pasan a otro participante); las demas se borran
+    await voyageDao.transferOrDeleteCreated(uid);
 
-    // 2) Participacion en navegadas ajenas
+    // 2) Participacion en las navegadas que quedan
     await voyageDao.removeParticipant(uid);
 
     // 3) Barcos que registro: se transfieren o se eliminan

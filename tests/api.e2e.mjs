@@ -184,19 +184,36 @@ const D = await register(4);
 const bx = (await req("POST", "/api/boats/create", { token: D.token, body: { boatData: { boatName: "Delfin", boatType: "Sailboat", owners: [B.id] } } })).json.data;
 const by = (await req("POST", "/api/boats/create", { token: D.token, body: { boatData: { boatName: "Solitario", boatType: "Sailboat" } } })).json.data;
 const v1 = (await req("POST", "/api/voyages/create", { token: D.token, body: { newVoyageData: { ...base, boatId: bx._id, crewMembers: [D.id, B.id] } } })).json.data;
+const vSolo = (await req("POST", "/api/voyages/create", { token: D.token, body: { newVoyageData: { ...base, boatId: by._id, crewMembers: [D.id], guestCrew: ["Invitado Sin Cuenta"] } } })).json.data;
+const bw = (await req("POST", "/api/boats/create", { token: D.token, body: { boatData: { boatName: "Compartido", boatType: "Sailboat" } } })).json.data;
+const v3 = (await req("POST", "/api/voyages/create", { token: D.token, body: { newVoyageData: { ...base, boatId: bw._id, crewMembers: [D.id, A.id] } } })).json.data;
 const bz = (await req("POST", "/api/boats/create", { token: A.token, body: { boatData: { boatName: "Zeta", boatType: "Sailboat", authorizedUsers: [D.id] } } })).json.data;
 const v2 = (await req("POST", "/api/voyages/create", { token: A.token, body: { newVoyageData: { ...base, boatId: bz._id, crewMembers: [A.id, D.id], skipperId: D.id } } })).json.data;
-check("escenario creado", bx && by && v1 && bz && v2 && v2.skipper._id === D.id);
+check("escenario creado", bx && by && bw && v1 && vSolo && v3 && bz && v2 && v2.skipper._id === D.id);
 expectStatus("borrar cuenta con password incorrecta -> 400", await req("DELETE", "/api/sessions/account", { token: D.token, body: { password: "mal" } }), 400);
 expectStatus("borrar cuenta -> 200", await req("DELETE", "/api/sessions/account", { token: D.token, body: { password: "secreto1" } }), 200);
 expectStatus("token del usuario borrado -> 401 en /current", await req("GET", "/api/sessions/current", { token: D.token }), 401);
-expectStatus("sus navegadas se borraron", await req("GET", `/api/voyages/detail/${v1._id}`, { token: B.token }), 404);
+const v1After = await req("GET", `/api/voyages/detail/${v1._id}`, { token: B.token });
+check(
+  "navegada compartida se conserva y pasa al tripulante",
+  v1After.status === 200 && v1After.json.data.createdBy._id === B.id && !v1After.json.data.skipper && v1After.json.data.crewMembers.every((m) => m._id !== D.id),
+  JSON.stringify(v1After.json)
+);
+const bVoyages = (await req("GET", `/api/voyages/${B.id}`, { token: B.token })).json.data;
+check("sigue en la bitacora del tripulante", bVoyages.some((v) => v._id === v1._id));
+expectStatus("el nuevo responsable puede editarla", await req("PUT", `/api/voyages/${v1._id}`, { token: B.token, body: { updatedData: { fact: "Conservada" } } }), 200);
+const soloAfter = await req("GET", `/api/voyages/detail/${vSolo._id}`, { token: A.token });
+check("navegada sin otros usuarios (solo invitados) se borra", soloAfter.status === 404, `${soloAfter.status}`);
 const bBoats2 = (await req("GET", `/api/boats/${B.id}`, { token: B.token })).json.data;
 const delfin = bBoats2.find((b) => b._id === bx._id);
 check("barco con otro propietario pasa a ese propietario", delfin && delfin.createdBy === B.id, JSON.stringify(delfin));
+const compartido = (await req("GET", `/api/boats/${A.id}`, { token: A.token })).json.data.find((b) => b._id === bw._id);
+check("barco sin propietarios pero con navegada conservada pasa a su responsable", compartido && compartido.createdBy === A.id, JSON.stringify(compartido));
+const v3After = (await req("GET", `/api/voyages/detail/${v3._id}`, { token: A.token })).json.data;
+check("la navegada de ese barco queda a nombre de A", v3After?.createdBy?._id === A.id);
 expectStatus("barco sin nadie mas se elimina", await req("PUT", `/api/boats/${by._id}`, { token: A.token, body: { boatData: { boatName: "X" } } }), 404);
 const v2After = (await req("GET", `/api/voyages/detail/${v2._id}`, { token: A.token })).json.data;
-check("sale de la tripulacion ajena y el skipper pasa al creador", v2After.crewMembers.every((m) => m._id !== D.id) && v2After.skipper._id === A.id, JSON.stringify(v2After));
+check("sale de la tripulacion ajena y el skipper queda vacio (no se atribuye a otro)", v2After.crewMembers.every((m) => m._id !== D.id) && !v2After.skipper && v2After.createdBy._id === A.id, JSON.stringify(v2After));
 const zeta = (await req("GET", `/api/boats/${A.id}`, { token: A.token })).json.data.find((b) => b._id === bz._id);
 check("sale de autorizados de barcos ajenos", zeta.authorizedUsers.every((u) => u._id !== D.id));
 expectStatus("ya no puede loguearse", await req("POST", "/api/sessions/login", { body: { userName: "fase2_4", password: "secreto1" } }), 404);
