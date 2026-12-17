@@ -1,3 +1,5 @@
+// Monitoreo de errores: se inicializa antes que el resto
+import "./monitoring.js";
 // Dependencias
 import express from "express";
 import cors from "cors";

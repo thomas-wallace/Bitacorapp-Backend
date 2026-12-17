@@ -21,6 +21,8 @@ const configObject = {
   PORT: process.env.PORT || 8080,
   JWT_SECRET: process.env.JWT_SECRET,
   FRONT_URLS: parseOrigins(process.env.FRONT_URL),
+  // Opcional: si falta, no se reportan errores a Sentry
+  SENTRY_DSN: process.env.SENTRY_DSN || "",
 };
 
 if (!configObject.JWT_SECRET) {

@@ -4,3 +4,6 @@
 # Variables de entorno
 .env.dev
 .env.prod
+
+# Backups de la base (datos personales: nunca al repositorio)
+backups/

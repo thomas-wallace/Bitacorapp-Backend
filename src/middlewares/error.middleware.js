@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { HttpError } from "../utils/errors.js";
+import { reportError } from "../monitoring.js";
 
 export const routeNotFound = (req, res) => {
   res.status(404).json({ status: "error", message: "Ruta no encontrada" });
@@ -38,6 +39,7 @@ export const errorHandler = (err, req, res, next) => {
   }
 
   console.error("Error no controlado:", err);
+  reportError(err, req);
   return res
     .status(500)
     .json({ status: "error", message: "Error interno del servidor" });
