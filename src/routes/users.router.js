@@ -16,6 +16,7 @@ router.get("/search", authMiddleWare, userController.searchUsers);
 
 router.get("/search/:userId", authMiddleWare, userController.searchUserById);
 
-router.post("/logout", authMiddleWare, userController.logOut);
+// Logout no exige token valido: si la sesion expiro igual hay que poder borrar la cookie
+router.post("/logout", userController.logOut);
 
 export default router;

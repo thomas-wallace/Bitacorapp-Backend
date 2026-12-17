@@ -11,9 +11,12 @@ import viewsRouter from "./routes/views.router.js";
 import boatsRouter from "./routes/boats.router.js";
 // Config
 import configObject from "./config/config.js";
-const { PORT, FRONT_URL } = configObject;
+const { PORT, FRONT_URLS } = configObject;
 
 const app = express();
+
+// Railway/Vercel ponen un proxy delante: necesario para cookies "secure" e IPs reales
+app.set("trust proxy", 1);
 
 /*////////////////////
 
@@ -24,12 +27,22 @@ MIDDLEWARE
 app.use(express.json());
 //esto le dice a la app que va a recibir datos complejos
 app.use(express.urlencoded({ extended: true }));
-// Hace que busque las cosas llamandolas desde esta ubicacion
-app.use(express.static("./src/public"));
 // usar las cookies
 app.use(cookieParser());
 // CORS (Cross-Origin Resource Sharing) es un mecanismo de seguridad
-app.use(cors({ origin: FRONT_URL, credentials: true }));
+// La web llega por proxy (mismo dominio), asi que CORS solo aplica a origenes listados en FRONT_URL
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Sin Origin (app movil, curl, proxy server-side) o en la lista: se permite
+      if (!origin || FRONT_URLS.includes("*") || FRONT_URLS.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    credentials: true,
+  })
+);
 
 /*////////////////////
 

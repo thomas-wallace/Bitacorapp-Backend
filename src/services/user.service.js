@@ -48,6 +48,10 @@ class UserService {
     return await userRepository.getUserById(id);
   }
 
+  async getPublicUserById(id) {
+    return await userRepository.getPublicUserById(id);
+  }
+
   async searchUsersByUsername(userName) {
     return await userRepository.searchUsersByUsername(userName);
   }

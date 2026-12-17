@@ -1,4 +1,3 @@
-import boatDao from "../models/DAO/boat.dao.js";
 import userDao from "../models/DAO/user.dao.js";
 
 class UserRepository {
@@ -8,6 +7,10 @@ class UserRepository {
 
   async getUserById(userData) {
     return await userDao.findById(userData);
+  }
+
+  async getPublicUserById(id) {
+    return await userDao.findPublicById(id);
   }
 
   async getUserByEmail(email) {

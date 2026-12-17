@@ -1,5 +1,6 @@
 import userService from "../services/user.service.js";
 import { generateToken } from "../utils/jwt.utils.js";
+import { setAuthCookie, clearAuthCookie } from "../utils/cookie.utils.js";
 
 const normalize = (word) => {
   if (!word) return "";
@@ -11,6 +12,29 @@ const firstLetterUpper = (word) => {
   const normalized = normalize(word);
   const result = normalized[0].toUpperCase() + normalized.slice(1);
   return result;
+};
+
+// Datos del usuario que se pueden devolver al cliente (nunca el password)
+const toSessionUser = (user) => ({
+  _id: user._id,
+  userID: user._id, // compatibilidad con clientes viejos
+  userName: user.userName,
+  first_name: user.first_name,
+  last_name: user.last_name,
+  email: user.email,
+  role: user.role,
+  fact: user.fact,
+});
+
+// Deja la sesion iniciada: cookie httpOnly para la web y token en el body para la app movil
+const startSession = (res, user, status) => {
+  const token = generateToken(user);
+  setAuthCookie(res, token);
+  return res.status(status).json({
+    status: "Success",
+    token,
+    data: toSessionUser(user),
+  });
 };
 
 class UserController {
@@ -27,52 +51,41 @@ class UserController {
       fact,
     } = req.body;
 
-    try {
-      if (password !== password2)
-        throw new Error("Las contraseñas no coinciden");
-      try {
-        const newUser = await userService.registerUser({
-          first_name: firstLetterUpper(first_name),
-          last_name: firstLetterUpper(last_name),
-          userName: normalize(userName),
-          email: normalize(email),
-          phone: phone.trim(),
-          birth,
-          password,
-          fact: fact || "",
-          role: "user",
-        });
-
-        // generar el nuevo token jwt
-        const token = generateToken(newUser);
-
-        // lo mandamos con la cookie
-        res.cookie("userCookieToken", token, {
-          httpOnly: true,
-          secure: true,
-          sameSite: "none",
-          maxAge: 1000 * 60 * 60 * 24, //1h
-        });
-        return res.status(201).json({
-          status: "Success",
-          data: {
-            userID: newUser._id,
-            userName: newUser.userName,
-            email: newUser.email,
-            role: newUser.role,
-            fact: newUser.fact,
-          },
-        });
-      } catch (error) {
-        return res.status(400).json({
-          status: "error",
-          message: "Error en la creacion del usuario, " + error,
-        });
-      }
-    } catch (error) {
-      return res.status(500).json({
+    if (!first_name || !last_name || !userName || !email || !phone || !birth) {
+      return res
+        .status(400)
+        .json({ status: "error", message: "Faltan campos obligatorios" });
+    }
+    if (!password || password.length < 6) {
+      return res.status(400).json({
         status: "error",
-        message: "Error interno del servidor, " + error,
+        message: "La contraseña debe tener al menos 6 caracteres",
+      });
+    }
+    if (password !== password2) {
+      return res
+        .status(400)
+        .json({ status: "error", message: "Las contraseñas no coinciden" });
+    }
+
+    try {
+      const newUser = await userService.registerUser({
+        first_name: firstLetterUpper(first_name),
+        last_name: firstLetterUpper(last_name),
+        userName: normalize(userName),
+        email: normalize(email),
+        phone: String(phone).trim(),
+        birth,
+        password,
+        fact: fact || "",
+        role: "user",
+      });
+
+      return startSession(res, newUser, 201);
+    } catch (error) {
+      return res.status(400).json({
+        status: "error",
+        message: error.message,
       });
     }
   }
@@ -82,42 +95,16 @@ class UserController {
   */ /////////////////////
   async logIn(req, res) {
     const { userName, email, phone, password } = req.body;
-    console.log("llega a aca");
 
     try {
-      const userNameFixed = normalize(userName);
-      const emailFixed = normalize(email);
-      const phoneFixed = phone?.trim() || "";
-
       const user = await userService.logInUser(
-        userNameFixed,
-        emailFixed,
-        phoneFixed,
+        normalize(userName),
+        normalize(email),
+        phone?.trim() || "",
         password
       );
 
-      if (!user) throw new Error("Error en las credenciales del usuario");
-
-      // generar el nuevo token jwt
-      const token = generateToken(user);
-
-      // lo mandamos con la cookie
-      res.cookie("userCookieToken", token, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24, //1h
-      });
-      return res.status(200).json({
-        status: "Success",
-        data: {
-          userID: user._id,
-          userName: user.userName,
-          email: user.email,
-          role: user.role,
-          fact: user.fact,
-        },
-      });
+      return startSession(res, user, 200);
     } catch (error) {
       if (error.message === "Contraseña incorrecta")
         return res
@@ -127,10 +114,15 @@ class UserController {
         return res
           .status(404)
           .json({ status: "error", message: "Usuario no encontrado" });
+      if (error.message === "Error al recibir credenciales")
+        return res
+          .status(400)
+          .json({ status: "error", message: "Faltan las credenciales" });
 
+      console.error("Error en login:", error);
       return res.status(500).json({
         status: "error",
-        message: "Error interno del servidor " + error.message,
+        message: "Error interno del servidor",
       });
     }
   }
@@ -140,13 +132,21 @@ class UserController {
   */ /////////////////////
   async getCurrent(req, res) {
     try {
-      const userData = await req.user;
+      // Se lee de la base para devolver datos actualizados (no los del token)
+      const user = await userService.getUserById(req.user._id);
+      if (!user) {
+        clearAuthCookie(res);
+        return res
+          .status(401)
+          .json({ status: "error", message: "Usuario no encontrado" });
+      }
 
       return res.status(200).json({
         status: "Success",
-        data: userData,
+        data: toSessionUser(user),
       });
     } catch (error) {
+      console.error("Error en current:", error);
       return res.status(500).json({
         status: "Error",
         message: "Error getting current session",
@@ -158,12 +158,7 @@ class UserController {
         LOGOUT
   */ /////////////////////
   async logOut(req, res) {
-    res.clearCookie("userCookieToken", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-    });
+    clearAuthCookie(res);
 
     return res.status(200).json({
       status: "Success",
@@ -173,7 +168,7 @@ class UserController {
 
   async searchUsers(req, res) {
     try {
-      const userName = req.query.username;
+      const userName = req.query.username || "";
 
       const users = await userService.searchUsersByUsername(userName);
 
@@ -182,30 +177,36 @@ class UserController {
         data: users,
       });
     } catch (error) {
-      console.log("error, ", error);
+      console.error("Error buscando usuarios:", error);
 
       res.status(500).json({
-        success: false,
-        error: error.message,
+        status: "error",
+        message: "Error al buscar usuarios",
       });
     }
   }
+
   async searchUserById(req, res) {
     try {
       const { userId } = req.params;
 
-      const user = await userService.getUserById(userId);
+      const user = await userService.getPublicUserById(userId);
+      if (!user) {
+        return res
+          .status(404)
+          .json({ status: "error", message: "Usuario no encontrado" });
+      }
 
       res.status(200).json({
         status: "Success",
         data: user,
       });
     } catch (error) {
-      console.log("error, ", error);
+      console.error("Error buscando usuario:", error);
 
       res.status(500).json({
-        success: false,
-        error: error.message,
+        status: "error",
+        message: "Error al buscar el usuario",
       });
     }
   }

@@ -1,4 +1,5 @@
 import boatService from "../services/boat.service.js";
+import { toBackendBoatType } from "../utils/boatTypes.js";
 
 class BoatController {
   async createBoat(req, res) {
@@ -21,7 +22,7 @@ class BoatController {
     try {
       const boatData = {
         boatName,
-        boatType,
+        boatType: toBackendBoatType(boatType),
         owners,
         authorizedUsers: [userId, ...authorizedUsers],
         brand,
