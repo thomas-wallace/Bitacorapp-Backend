@@ -59,6 +59,23 @@ app.get("/", (req, res) => {
   res.json({ status: "ok", service: "bitacorapp-api" });
 });
 
+// TEMPORAL (diagnostico de proxies): estructura de los headers de reenvio,
+// con cada IP reemplazada por un hash corto. Se elimina en el proximo commit.
+app.get("/api/debug-forwarding", async (req, res) => {
+  const { createHash } = await import("node:crypto");
+  const h = (ip) => createHash("sha256").update(String(ip).trim()).digest("hex").slice(0, 10);
+  const names = ["x-forwarded-for", "x-real-ip", "x-vercel-forwarded-for", "cf-connecting-ip", "true-client-ip", "forwarded", "x-forwarded-host", "x-vercel-id", "cf-ray", "rndr-id"];
+  const out = {};
+  for (const name of names) {
+    const value = req.headers[name];
+    if (value === undefined) continue;
+    out[name] = ["x-forwarded-host", "x-vercel-id", "cf-ray", "rndr-id", "forwarded"].includes(name)
+      ? "(presente)"
+      : String(value).split(",").map(h);
+  }
+  res.set("Cache-Control", "no-store").json({ reqIp: h(req.ip), ips: (req.ips || []).map(h), headers: out });
+});
+
 app.use("/api/sessions", usersRouter);
 // Todo lo de navegadas y barcos requiere sesion
 app.use("/api/voyages", authMiddleWare, voyagesRouter);
