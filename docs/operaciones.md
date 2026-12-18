@@ -10,7 +10,7 @@ El código ya está integrado en el back y en el front. Mientras no haya DSN con
    - **bitacorapp-api**, plataforma *Node.js / Express*.
    - **bitacorapp-web**, plataforma *React*.
 2. Copiar el DSN de cada proyecto (*Settings → Client Keys (DSN)*).
-3. **Railway** (back): variable `SENTRY_DSN` con el DSN de bitacorapp-api. Railway redespliega solo.
+3. **Render** (back): variable `SENTRY_DSN` con el DSN de bitacorapp-api (Environment del servicio). Render redespliega solo al guardar.
 4. **Vercel** (front): variable `VITE_SENTRY_DSN` con el DSN de bitacorapp-web, en el entorno *Production* (y en *Preview* si se quiere). Hay que **redesplegar**, porque Vite la incorpora al compilar.
 5. En Sentry, revisar *Alerts* para recibir un email cuando aparece un error nuevo (viene activado por defecto).
 
@@ -18,7 +18,7 @@ El código ya está integrado en el back y en el front. Mientras no haya DSN con
 
 - **Back:** solo los errores no controlados, los que terminan en un 500. Los errores esperados (validaciones, 401, 403, 404, 409) no se reportan.
 - **Front:** errores de JavaScript no capturados y fallas de pantalla. Las fallas de pantalla también muestran un aviso con el botón "Volver al inicio" en lugar de dejar la pantalla en blanco.
-- Cada evento lleva el entorno y el commit desplegado (Railway y Vercel lo informan solos).
+- Cada evento lleva el entorno y el commit desplegado (Render y Vercel lo informan solos).
 
 ### Qué NO se envía (privacidad)
 
@@ -87,4 +87,4 @@ Conviene hacer un **simulacro de restauración** cada tanto (por ejemplo, una ve
 
 ## 3. Monitoreo de disponibilidad (opcional)
 
-`GET https://bitacapp-production.up.railway.app/` responde `{"status":"ok"}`. Con un servicio gratuito como UptimeRobot o Better Stack se puede configurar un chequeo cada 5 minutos que avise por email si la API deja de responder.
+`GET https://bitacorapp-backend.onrender.com/` responde `{"status":"ok"}`. Con un servicio gratuito como UptimeRobot o Better Stack se puede configurar un chequeo cada 5 minutos que avise por email si la API deja de responder.
