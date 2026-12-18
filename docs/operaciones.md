@@ -1,4 +1,4 @@
-﻿# Operación: errores, backups y emails
+# Operación: errores, backups y emails
 
 ## 1. Reporte de errores (Sentry)
 
