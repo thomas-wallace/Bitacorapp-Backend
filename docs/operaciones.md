@@ -1,4 +1,4 @@
-# Operación: errores, backups y emails
+﻿# Operación: errores, backups y emails
 
 ## 1. Reporte de errores (Sentry)
 
@@ -87,7 +87,7 @@ Conviene hacer un **simulacro de restauración** cada tanto (por ejemplo, una ve
 
 ## 3. Monitoreo y servicio siempre encendido
 
-`GET https://bitacorapp-backend.onrender.com/health` responde `{"status":"ok","db":"ok"}`, o un 503 si la base no responde. UptimeRobot (plan gratuito) consulta esa dirección cada 5 minutos y avisa por email si deja de responder. Esas visitas además evitan que Render duerma el servicio gratuito, que se apaga a los 15 minutos sin tráfico.
+`GET https://bitacorapp-backend-p3sc.onrender.com/health` responde `{"status":"ok","db":"ok"}`, o un 503 si la base no responde. UptimeRobot (plan gratuito) consulta esa dirección cada 5 minutos y avisa por email si deja de responder. Esas visitas además evitan que Render duerma el servicio gratuito, que se apaga a los 15 minutos sin tráfico.
 
 Límite: el plan gratuito de Render da 750 horas por mes por workspace. Un servicio encendido todo el mes usa hasta 744, así que alcanza solo si es el único servicio gratuito del workspace. Para usuarios reales conviene el plan Starter de Render, que no se duerme.
 
