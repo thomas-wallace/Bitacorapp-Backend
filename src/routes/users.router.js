@@ -5,6 +5,8 @@ import {
   loginLimiter,
   registerLimiter,
   sensitiveLimiter,
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
 } from "../middlewares/rateLimit.middleware.js";
 import { asyncHandler } from "../utils/errors.js";
 
@@ -13,6 +15,18 @@ const userController = new UserController();
 
 router.post("/register", registerLimiter, asyncHandler(userController.register));
 router.post("/login", loginLimiter, asyncHandler(userController.logIn));
+
+// Recuperar contraseña por email (sin sesion)
+router.post(
+  "/forgot-password",
+  forgotPasswordLimiter,
+  asyncHandler(userController.forgotPassword)
+);
+router.post(
+  "/reset-password",
+  resetPasswordLimiter,
+  asyncHandler(userController.resetPassword)
+);
 
 router.get("/current", authMiddleWare, asyncHandler(userController.getCurrent));
 

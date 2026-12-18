@@ -36,7 +36,7 @@ if (monitoringEnabled) {
   Sentry.init({
     dsn: SENTRY_DSN,
     environment: IS_PROD ? "production" : "development",
-    // Railway expone el commit desplegado: permite ver en que version aparecio un error
+    // Render (o Railway) expone el commit desplegado: permite ver en que version aparecio un error
     release: process.env.RENDER_GIT_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA || undefined,
     sendDefaultPii: false,
     tracesSampleRate: 0,

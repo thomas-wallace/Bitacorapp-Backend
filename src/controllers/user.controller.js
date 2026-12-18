@@ -1,6 +1,7 @@
 import userService from "../services/user.service.js";
 import { TERMS_VERSION } from "../config/legal.js";
 import accountService from "../services/account.service.js";
+import passwordResetService from "../services/passwordReset.service.js";
 import { generateToken } from "../utils/jwt.utils.js";
 import { setAuthCookie, clearAuthCookie } from "../utils/cookie.utils.js";
 import { isValidId, notFound } from "../utils/errors.js";
@@ -118,6 +119,23 @@ class UserController {
     return res
       .status(200)
       .json({ status: "Success", message: "Contraseña actualizada" });
+  }
+
+  async forgotPassword(req, res) {
+    const result = await passwordResetService.requestReset(req.body?.email);
+    return res.status(200).json({
+      status: "Success",
+      message:
+        "Si el email corresponde a una cuenta, te enviamos un enlace para restablecer la contraseña.",
+      ...result,
+    });
+  }
+
+  async resetPassword(req, res) {
+    await passwordResetService.resetPassword(req.body);
+    return res
+      .status(200)
+      .json({ status: "Success", message: "Contraseña actualizada. Ya podés iniciar sesión." });
   }
 
   async deleteAccount(req, res) {

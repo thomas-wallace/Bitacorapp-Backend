@@ -17,6 +17,18 @@ class UserRepository {
     return await userDao.findOne({ email });
   }
 
+  // Cuentas viejas pueden tener el email guardado con mayusculas
+  async getUserByEmailInsensitive(email) {
+    return (
+      (await userDao.findOne({ email })) ||
+      (await userDao.findOneByEmailInsensitive(email))
+    );
+  }
+
+  async getUserByResetHash(resetPasswordHash) {
+    return await userDao.findOne({ resetPasswordHash });
+  }
+
   async getUserByPhone(phone) {
     return await userDao.findOne({ phone });
   }

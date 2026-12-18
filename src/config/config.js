@@ -23,7 +23,20 @@ const configObject = {
   FRONT_URLS: parseOrigins(process.env.FRONT_URL),
   // Opcional: si falta, no se reportan errores a Sentry
   SENTRY_DSN: process.env.SENTRY_DSN || "",
+  // Envio de emails (recuperar contraseña). Opcional: sin proveedor, en
+  // desarrollo el email se muestra por consola y en produccion se rechaza.
+  BREVO_API_KEY: process.env.BREVO_API_KEY || "",
+  RESEND_API_KEY: process.env.RESEND_API_KEY || "",
+  // Remitente, ej: "BitacorApp <bitacorapp@gmail.com>" (verificado en el proveedor)
+  MAIL_FROM: process.env.MAIL_FROM || "",
 };
+
+// URL publica de la web, para armar los enlaces de los emails
+configObject.APP_URL = (
+  process.env.APP_URL ||
+  configObject.FRONT_URLS.find((origin) => origin.startsWith("http")) ||
+  "http://localhost:5173"
+).replace(/\/+$/, "");
 
 if (!configObject.JWT_SECRET) {
   throw new Error("Falta la variable de entorno JWT_SECRET");

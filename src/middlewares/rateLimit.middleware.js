@@ -37,6 +37,30 @@ export const sensitiveLimiter = rateLimit({
   message: limitMessage,
 });
 
+// Pedido de email de recuperacion: por email destino, para que no se pueda
+// inundar la casilla de alguien
+export const forgotPasswordLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const email = req.body?.email;
+    return `forgot:${typeof email === "string" ? email.trim().toLowerCase() : "sin-email"}`;
+  },
+  message: limitMessage,
+});
+
+// Uso del enlace de recuperacion: por IP contra prueba de tokens al azar.
+// Generoso porque detras del proxy de Vercel muchos usuarios comparten IP.
+export const resetPasswordLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES,
+  limit: 60,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: limitMessage,
+});
+
 // Creacion de cuentas: limite generoso por IP para frenar registros automatizados
 export const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,

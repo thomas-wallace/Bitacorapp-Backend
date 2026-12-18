@@ -9,6 +9,11 @@ class UserDao {
     return await UserModel.findOne(query);
   }
 
+  async findOneByEmailInsensitive(email) {
+    const escaped = String(email).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return await UserModel.findOne({ email: new RegExp(`^${escaped}$`, "i") });
+  }
+
   async saveDocument(user) {
     return await user.save();
   }

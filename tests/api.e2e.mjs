@@ -236,5 +236,25 @@ const zeta = (await req("GET", `/api/boats/${A.id}`, { token: A.token })).json.d
 check("sale de autorizados de barcos ajenos", zeta.authorizedUsers.every((u) => u._id !== D.id));
 expectStatus("ya no puede loguearse", await req("POST", "/api/sessions/login", { body: { userName: "fase2_4", password: "secreto1" } }), 404);
 
+console.log("\n-- Recuperar contraseña (requiere modo desarrollo sin proveedor de email)");
+expectStatus("email invalido -> 400", await req("POST", "/api/sessions/forgot-password", { body: { email: "no-es-email" } }), 400);
+const forgotNone = await req("POST", "/api/sessions/forgot-password", { body: { email: "nadie@test.com" } });
+check("email inexistente responde 200 igual (no revela cuentas)", forgotNone.status === 200 && !forgotNone.json.devResetUrl, JSON.stringify(forgotNone.json));
+const forgot = await req("POST", "/api/sessions/forgot-password", { body: { email: "FASE2_2@test.com" } });
+check("email existente (sin importar mayusculas) -> 200 con enlace de desarrollo", forgot.status === 200 && /#token=/.test(forgot.json.devResetUrl || ""), JSON.stringify(forgot.json));
+check("mismo mensaje exista o no la cuenta", forgot.json.message === forgotNone.json.message);
+const resetToken = (forgot.json.devResetUrl || "").split("#token=")[1];
+expectStatus("token falso -> 400", await req("POST", "/api/sessions/reset-password", { body: { token: "x".repeat(43), password: "nueva123", password2: "nueva123" } }), 400);
+expectStatus("contraseñas distintas -> 400", await req("POST", "/api/sessions/reset-password", { body: { token: resetToken, password: "nueva123", password2: "otra1234" } }), 400);
+expectStatus("restablecer -> 200", await req("POST", "/api/sessions/reset-password", { body: { token: resetToken, password: "nueva123", password2: "nueva123" } }), 200);
+expectStatus("el enlace no se puede reusar -> 400", await req("POST", "/api/sessions/reset-password", { body: { token: resetToken, password: "otra1234", password2: "otra1234" } }), 400);
+expectStatus("la contraseña vieja ya no sirve -> 401", await req("POST", "/api/sessions/login", { body: { userName: "fase2_2", password: "secreto1" } }), 401);
+expectStatus("login con la nueva -> 200", await req("POST", "/api/sessions/login", { body: { userName: "fase2_2", password: "nueva123" } }), 200);
+const forgot2 = await req("POST", "/api/sessions/forgot-password", { body: { email: "fase2_1@test.com" } });
+const forgot3 = await req("POST", "/api/sessions/forgot-password", { body: { email: "fase2_1@test.com" } });
+const firstToken = forgot2.json.devResetUrl.split("#token=")[1];
+expectStatus("pedir otro enlace invalida el anterior", await req("POST", "/api/sessions/reset-password", { body: { token: firstToken, password: "nueva123", password2: "nueva123" } }), 400);
+check("el ultimo enlace sigue valido", Boolean(forgot3.json.devResetUrl));
+
 console.log(`\n${pass} OK, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

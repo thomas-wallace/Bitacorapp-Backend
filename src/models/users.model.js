@@ -55,6 +55,15 @@ const userSchema = new mongoose.Schema({
   termsVersion: {
     type: String,
   },
+  // Recuperacion de contraseña: se guarda solo el hash SHA-256 del token
+  // enviado por email (nunca el token) y su vencimiento. Uso unico.
+  resetPasswordHash: {
+    type: String,
+    index: { sparse: true },
+  },
+  resetPasswordExpires: {
+    type: Date,
+  },
 });
 
 const UserModel = mongoose.model("users", userSchema);

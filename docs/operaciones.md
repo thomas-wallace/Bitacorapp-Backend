@@ -1,4 +1,4 @@
-# Operación: errores y backups
+# Operación: errores, backups y emails
 
 ## 1. Reporte de errores (Sentry)
 
@@ -88,3 +88,35 @@ Conviene hacer un **simulacro de restauración** cada tanto (por ejemplo, una ve
 ## 3. Monitoreo de disponibilidad (opcional)
 
 `GET https://bitacorapp-backend.onrender.com/` responde `{"status":"ok"}`. Con un servicio gratuito como UptimeRobot o Better Stack se puede configurar un chequeo cada 5 minutos que avise por email si la API deja de responder.
+
+## 4. Emails (recuperar contraseña)
+
+"¿Olvidaste tu contraseña?" manda un email con un enlace de un solo uso que vence a los 60 minutos. Mientras no haya un proveedor de email configurado, en producción esa pantalla responde que la función no está disponible. En desarrollo, el email se imprime en la consola del back y la pantalla muestra el enlace.
+
+Se usa la API HTTP del proveedor y no SMTP, porque el plan gratuito de Render bloquea los puertos SMTP salientes.
+
+### Activarlo con Brevo (gratis, hasta 300 emails por día)
+
+1. Crear una cuenta en [brevo.com](https://www.brevo.com).
+2. *Senders, Domains & Dedicated IPs → Senders → Add a sender*: cargar el email remitente (por ejemplo, una casilla de Gmail creada para la app) y confirmarlo desde el email que manda Brevo.
+3. *SMTP & API → API Keys → Generate a new API key*.
+4. En **Render** (*Environment* del servicio):
+   - `BREVO_API_KEY`: la API key.
+   - `MAIL_FROM`: `BitacorApp <el-remitente-verificado@gmail.com>`.
+   - `FRONT_URL` (o `APP_URL`): `https://bitacapp.vercel.app`, para armar el enlace del email.
+5. Probar "¿Olvidaste tu contraseña?" con una cuenta propia. Si el email no llega, el error queda en los logs de Render (y en Sentry, si está activo).
+
+Con un remitente de Gmail, algunos emails pueden terminar en spam. Para mejorar la entrega, a futuro conviene usar un dominio propio y verificarlo en Brevo (registros SPF y DKIM).
+
+### Alternativa: Resend
+
+También funciona con [Resend](https://resend.com): poner `RESEND_API_KEY` en lugar de `BREVO_API_KEY`. Resend exige un dominio propio verificado para mandar emails a cualquier destinatario.
+
+### Detalles de seguridad
+
+- En la base se guarda solo el hash SHA-256 del token, nunca el token.
+- Pedir un enlace nuevo invalida el anterior. Usar el enlace lo invalida.
+- La respuesta es la misma exista o no una cuenta con ese email.
+- Límites: 5 pedidos por hora por email y 60 intentos de uso de enlace cada 15 minutos por IP.
+- El token viaja en el fragmento de la URL (`#token=`), así que no queda en los logs del servidor, y la web lo quita de la barra de direcciones al abrir la página.
+- Las sesiones abiertas antes del cambio siguen valiendo hasta que vencen (24 horas).
