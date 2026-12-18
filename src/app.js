@@ -5,6 +5,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
+import mongoose from "mongoose";
 // Database
 import "./database.js";
 import usersRouter from "./routes/users.router.js";
@@ -58,6 +59,23 @@ Rutas
 //////////////////////////*/
 app.get("/", (req, res) => {
   res.json({ status: "ok", service: "bitacorapp-api" });
+});
+
+// Chequeo de salud para el monitor externo (UptimeRobot): responde 503 si la
+// base no esta conectada o no contesta, asi el aviso cubre tambien a Atlas.
+// Las visitas periodicas ademas evitan que Render duerma el servicio gratuito.
+app.get("/health", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    if (mongoose.connection.readyState !== 1) throw new Error("sin conexión");
+    await Promise.race([
+      mongoose.connection.db.admin().ping(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000)),
+    ]);
+    return res.json({ status: "ok", db: "ok" });
+  } catch {
+    return res.status(503).json({ status: "error", db: "down" });
+  }
 });
 
 app.use("/api/sessions", usersRouter);
