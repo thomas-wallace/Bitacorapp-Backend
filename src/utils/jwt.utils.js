@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
-import dotenv from "dotenv";
+import configObject from "../config/config.js";
 
-dotenv.config();
+const { JWT_SECRET } = configObject;
 
 export const generateToken = (user) => {
   return jwt.sign(
@@ -11,13 +11,12 @@ export const generateToken = (user) => {
       first_name: user.first_name,
       email: user.email,
       role: user.role,
-      fact: user.fact,
     },
-    process.env.JWT_SECRET,
+    JWT_SECRET,
     { expiresIn: "24h" }
   );
 };
 
 export const verifyToken = (token) => {
-  return jwt.verify(token, process.env.JWT_SECRET);
+  return jwt.verify(token, JWT_SECRET);
 };

@@ -1,0 +1,90 @@
+# Operación: errores y backups
+
+## 1. Reporte de errores (Sentry)
+
+El código ya está integrado en el back y en el front. Mientras no haya DSN configurado no se envía nada.
+
+### Activarlo
+
+1. Crear una cuenta en [sentry.io](https://sentry.io) (el plan gratuito alcanza para empezar) y dos proyectos:
+   - **bitacorapp-api**, plataforma *Node.js / Express*.
+   - **bitacorapp-web**, plataforma *React*.
+2. Copiar el DSN de cada proyecto (*Settings → Client Keys (DSN)*).
+3. **Railway** (back): variable `SENTRY_DSN` con el DSN de bitacorapp-api. Railway redespliega solo.
+4. **Vercel** (front): variable `VITE_SENTRY_DSN` con el DSN de bitacorapp-web, en el entorno *Production* (y en *Preview* si se quiere). Hay que **redesplegar**, porque Vite la incorpora al compilar.
+5. En Sentry, revisar *Alerts* para recibir un email cuando aparece un error nuevo (viene activado por defecto).
+
+### Qué se reporta
+
+- **Back:** solo los errores no controlados, los que terminan en un 500. Los errores esperados (validaciones, 401, 403, 404, 409) no se reportan.
+- **Front:** errores de JavaScript no capturados y fallas de pantalla. Las fallas de pantalla también muestran un aviso con el botón "Volver al inicio" en lugar de dejar la pantalla en blanco.
+- Cada evento lleva el entorno y el commit desplegado (Railway y Vercel lo informan solos).
+
+### Qué NO se envía (privacidad)
+
+Ver `scrubEvent` en `src/monitoring.js` (back) y en `src/utils/monitoring.js` (front):
+
+- **Usuario:** ni ID, ni email, ni IP.
+- **Datos sensibles de la request:** cookies, header `Authorization`, cuerpos de las requests y query strings.
+- **Logs de consola:** en el front se descartan los breadcrumbs de consola, porque pueden incluir datos de formularios.
+- **Grabación de sesión:** no se usa (*session replay*).
+
+En el back el evento se agrupa por la ruta patrón (`/api/voyages/:userId`). La URL guardada no tiene query string, pero conserva los IDs que van en el path.
+
+La Política de privacidad ya menciona a Sentry como proveedor.
+
+## 2. Backups de la base
+
+### 2.1 Backups de MongoDB Atlas (lo primero a revisar)
+
+En Atlas: *Clusters → (el cluster) → Backup*. Lo que hay depende del tipo de cluster:
+
+| Tipo de cluster | Backups automáticos |
+|---|---|
+| **M0 (gratis)** | No tiene. Hay que usar el script de la sección 2.2. |
+| **Flex** | Snapshots automáticos diarios. Revisar en la consola la retención y cómo restaurar. |
+| **Dedicado (M10 o mayor)** | *Cloud Backup* configurable, con restauración a un punto en el tiempo opcional. Recomendado cuando haya usuarios reales. |
+
+Aunque Atlas haga backups, conviene tener también una copia propia fuera de Atlas (sección 2.2): sirve si se pierde el acceso a la cuenta o si hace falta migrar.
+
+### 2.2 Backup propio con el script
+
+Copia cada colección (usuarios, navegadas, barcos) con sus índices. Si `BACKUP_PASSPHRASE` está definida, cifra los archivos con AES-256-GCM.
+
+> Los backups contienen **datos personales y hashes de contraseñas**. Hacelos siempre cifrados, guardalos fuera del repositorio (la carpeta `backups/` está en `.gitignore`) y guardá la frase en un gestor de contraseñas: **sin la frase no se pueden restaurar**.
+
+En PowerShell, desde `bitacorapp-back`:
+
+```powershell
+$env:BACKUP_PASSPHRASE = "<frase larga del gestor de contraseñas>"
+npm run backup -- --env-file .env.prod
+```
+
+Esto crea `backups/<base>-<fecha>/` con un archivo por colección y un `manifest.json` con las cantidades. La URI de la base nunca se imprime completa.
+
+**Cuándo hacerlo:**
+
+- Una vez por semana.
+- Siempre antes de un deploy que cambie modelos de datos.
+- Antes de cualquier operación manual sobre la base.
+
+### 2.3 Restaurar
+
+Probá la restauración **en una base aparte**, nunca directo en producción:
+
+```powershell
+$env:BACKUP_PASSPHRASE = "<la misma frase>"
+npm run restore -- backups/<carpeta> --uri mongodb://localhost:27017/bitacorapp_restore
+```
+
+Protecciones del script:
+
+- **Verificación previa:** antes de escribir nada, verifica todos los archivos (descifrado, integridad y cantidad de documentos). Si algo falla, no modifica la base.
+- **No pisa datos existentes:** si la base destino ya tiene datos, se niega. Para reemplazarlos hay que pasar `--drop --confirm <nombre-de-la-base>`.
+- **Índices:** recrea los índices, incluidos los únicos de usuario, email y teléfono.
+
+Conviene hacer un **simulacro de restauración** cada tanto (por ejemplo, una vez por mes): restaurar el último backup en una base local y abrir la app contra ella.
+
+## 3. Monitoreo de disponibilidad (opcional)
+
+`GET https://bitacapp-production.up.railway.app/` responde `{"status":"ok"}`. Con un servicio gratuito como UptimeRobot o Better Stack se puede configurar un chequeo cada 5 minutos que avise por email si la API deja de responder.

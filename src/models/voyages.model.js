@@ -7,10 +7,11 @@ const voyageSchema = new mongoose.Schema(
       ref: "boats", // Referencia directa al modelo de barcos
       required: true,
     },
+    // Al crear siempre se asigna. Puede quedar vacio si el skipper elimino su cuenta:
+    // la navegada se conserva para el resto de la tripulacion.
     skipper: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "users", // Referencia directa al modelo de usuarios
-      required: true,
     },
     mode: {
       type: String,
@@ -93,7 +94,9 @@ const voyageSchema = new mongoose.Schema(
 );
 
 // Índice compuesto para mejorar rendimiento de búsquedas
-voyageSchema.index({ boat: 1, departure: -1 });
+voyageSchema.index({ boatId: 1, departure: -1 });
+voyageSchema.index({ createdBy: 1 });
+voyageSchema.index({ crewMembers: 1 });
 
 const VoyageModel = mongoose.model("voyages", voyageSchema);
 

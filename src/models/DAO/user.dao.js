@@ -9,13 +9,33 @@ class UserDao {
     return await UserModel.findOne(query);
   }
 
+  async saveDocument(user) {
+    return await user.save();
+  }
+
+  async deleteById(id) {
+    return await UserModel.findByIdAndDelete(id);
+  }
+
   async save(userData) {
     const user = new UserModel(userData);
     return await user.save();
   }
 
+  // Solo campos publicos: nunca password, email, telefono ni fecha de nacimiento
+  async findPublicById(id) {
+    return await UserModel.findById(id).select(
+      "userName first_name last_name fact"
+    );
+  }
+
   async searchUsersByUserName(userData) {
-    const searchRegex = new RegExp(`.*${userData.userName}.*`, "i");
+    // Se escapan los caracteres especiales para evitar inyeccion de regex
+    const escaped = String(userData.userName || "").replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
+    );
+    const searchRegex = new RegExp(escaped, "i");
     const users = await UserModel.find({
       userName: searchRegex,
     })

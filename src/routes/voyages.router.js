@@ -1,18 +1,15 @@
 import { Router } from "express";
 import voyageController from "../controllers/voyage.controller.js";
+import { asyncHandler } from "../utils/errors.js";
 
+// Todas las rutas requieren sesion (authMiddleWare se aplica en app.js)
 const router = Router();
 
-// Rutas publicas
-// este deberia no ponerlo y deberia poner authenticacion para ver los voyages. Con esta ruta estoy vulnerable a que me saquen todos los datos
-router.get("/", voyageController.getAllVoyages);
+router.get("/detail/:id", asyncHandler(voyageController.getVoyageById));
+router.get("/:userId", asyncHandler(voyageController.getVoyagesByUser));
 
-router.get("/:userId", voyageController.getVoyagesByUser);
-router.get("/detail/:id", voyageController.getVoyageById);
-
-// Rutas privadas que requieren autenticacion
-router.post("/create", voyageController.createVoyage);
-router.put("/:voyageId", voyageController.updateVoyage);
-router.delete("/del/:id", voyageController.deleteVoyage);
+router.post("/create", asyncHandler(voyageController.createVoyage));
+router.put("/:voyageId", asyncHandler(voyageController.updateVoyage));
+router.delete("/del/:id", asyncHandler(voyageController.deleteVoyage));
 
 export default router;
