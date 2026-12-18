@@ -117,6 +117,25 @@ También funciona con [Resend](https://resend.com): poner `RESEND_API_KEY` en lu
 - En la base se guarda solo el hash SHA-256 del token, nunca el token.
 - Pedir un enlace nuevo invalida el anterior. Usar el enlace lo invalida.
 - La respuesta es la misma exista o no una cuenta con ese email.
-- Límites: 5 pedidos por hora por email y 60 intentos de uso de enlace cada 15 minutos por IP.
+- Límites: 5 pedidos por hora por email y 10 por persona; 20 intentos de uso de enlace cada 15 minutos por persona. Ver la sección 5.
 - El token viaja en el fragmento de la URL (`#token=`), así que no queda en los logs del servidor, y la web lo quita de la barra de direcciones al abrir la página.
 - Las sesiones abiertas antes del cambio siguen valiendo hasta que vencen (24 horas).
+
+## 5. Límites de intentos e IPs
+
+El back limita los intentos para frenar abusos: login, por cuenta; cambiar la contraseña o borrar la cuenta, por usuario logueado; y registro y recuperación de contraseña, por IP.
+
+Ojo: en Render, `req.ip` es siempre un proxy interno, igual para todos. La IP real sale de los headers (ver `src/utils/clientIp.js`):
+
+- **Por la web** (navegador → Vercel → Cloudflare → Render): `x-vercel-forwarded-for` trae la IP del navegador. `cf-connecting-ip` trae la IP de salida de Vercel, compartida por muchos usuarios.
+- **Directo al back** (app móvil, curl): `cf-connecting-ip` trae la IP del cliente. Cloudflare la pone y no se puede falsificar.
+
+Cada límite por IP tiene dos niveles: uno por persona (`x-vercel-forwarded-for` o, si falta, `cf-connecting-ip`) y un tope más alto por `cf-connecting-ip`. El tope frena a quien entra directo a Render inventando `x-vercel-forwarded-for`.
+
+| Acción | Por persona | Tope por IP de origen |
+|---|---|---|
+| Registro | 10 por hora | 300 por hora |
+| Pedir email de recuperación | 10 por hora (y 5 por email) | 100 por hora |
+| Usar el enlace de recuperación | 20 cada 15 min | 200 cada 15 min |
+
+Los contadores viven en memoria: se reinician con cada deploy o reinicio, y no se comparten si algún día hay más de una instancia.

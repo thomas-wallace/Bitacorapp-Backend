@@ -18,7 +18,8 @@ const { PORT, FRONT_URLS, IS_PROD } = configObject;
 
 const app = express();
 
-// Railway/Vercel ponen un proxy delante: necesario para cookies "secure" e IPs reales
+// Render pone un proxy delante: necesario para cookies "secure". La IP real del
+// cliente NO es req.ip: ver utils/clientIp.js
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
@@ -57,23 +58,6 @@ Rutas
 //////////////////////////*/
 app.get("/", (req, res) => {
   res.json({ status: "ok", service: "bitacorapp-api" });
-});
-
-// TEMPORAL (diagnostico de proxies): estructura de los headers de reenvio,
-// con cada IP reemplazada por un hash corto. Se elimina en el proximo commit.
-app.get("/api/debug-forwarding", async (req, res) => {
-  const { createHash } = await import("node:crypto");
-  const h = (ip) => createHash("sha256").update(String(ip).trim()).digest("hex").slice(0, 10);
-  const names = ["x-forwarded-for", "x-real-ip", "x-vercel-forwarded-for", "cf-connecting-ip", "true-client-ip", "forwarded", "x-forwarded-host", "x-vercel-id", "cf-ray", "rndr-id"];
-  const out = {};
-  for (const name of names) {
-    const value = req.headers[name];
-    if (value === undefined) continue;
-    out[name] = ["x-forwarded-host", "x-vercel-id", "cf-ray", "rndr-id", "forwarded"].includes(name)
-      ? "(presente)"
-      : String(value).split(",").map(h);
-  }
-  res.set("Cache-Control", "no-store").json({ reqIp: h(req.ip), ips: (req.ips || []).map(h), headers: out });
 });
 
 app.use("/api/sessions", usersRouter);

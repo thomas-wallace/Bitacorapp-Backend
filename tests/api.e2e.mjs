@@ -9,8 +9,8 @@ const BASE = process.argv[2] || "http://localhost:8080";
 let pass = 0;
 let fail = 0;
 
-const req = async (method, path, { token, cookie, body, raw } = {}) => {
-  const headers = { "Content-Type": "application/json" };
+const req = async (method, path, { token, cookie, body, raw, headers: extra } = {}) => {
+  const headers = { "Content-Type": "application/json", ...extra };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (cookie) headers.Cookie = cookie;
   const res = await fetch(BASE + path, {
@@ -255,6 +255,22 @@ const forgot3 = await req("POST", "/api/sessions/forgot-password", { body: { ema
 const firstToken = forgot2.json.devResetUrl.split("#token=")[1];
 expectStatus("pedir otro enlace invalida el anterior", await req("POST", "/api/sessions/reset-password", { body: { token: firstToken, password: "nueva123", password2: "nueva123" } }), 400);
 check("el ultimo enlace sigue valido", Boolean(forgot3.json.devResetUrl));
+
+console.log("\n-- Limites por IP detras de Vercel y Cloudflare");
+const badSignup = { userName: "x" };
+const viaVercel = (ip) => ({ "X-Vercel-Forwarded-For": ip, "CF-Connecting-IP": "198.51.100.1" });
+let lastSignup;
+for (let i = 0; i < 10; i++) lastSignup = await req("POST", "/api/sessions/register", { body: badSignup, headers: viaVercel("203.0.113.7") });
+check("10 registros del mismo usuario via Vercel -> no limitados", lastSignup.status === 400, String(lastSignup.status));
+expectStatus("el 11 del mismo usuario -> 429", await req("POST", "/api/sessions/register", { body: badSignup, headers: viaVercel("203.0.113.7") }), 429);
+expectStatus("otro usuario con la misma IP de Vercel no queda bloqueado", await req("POST", "/api/sessions/register", { body: badSignup, headers: viaVercel("203.0.113.8") }), 400);
+let lastReset;
+for (let i = 0; i < 200; i++) {
+  lastReset = await req("POST", "/api/sessions/reset-password", { body: { token: "x" }, headers: { "X-Vercel-Forwarded-For": `10.9.${Math.floor(i / 250)}.${i % 250}`, "CF-Connecting-IP": "198.51.100.66" } });
+}
+check("200 intentos inventando IPs desde un mismo origen -> no limitados aun", lastReset.status === 400, String(lastReset.status));
+expectStatus("el 201 desde el mismo origen real -> 429 (no sirve inventar IPs)", await req("POST", "/api/sessions/reset-password", { body: { token: "x" }, headers: { "X-Vercel-Forwarded-For": "10.99.99.99", "CF-Connecting-IP": "198.51.100.66" } }), 429);
+expectStatus("otro origen sigue funcionando", await req("POST", "/api/sessions/reset-password", { body: { token: "x" }, headers: { "CF-Connecting-IP": "198.51.100.67" } }), 400);
 
 console.log(`\n${pass} OK, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);
